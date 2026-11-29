@@ -49,7 +49,8 @@ const FONT_BOLD := "res://ui/fonts/0xProto-Bold.ttf"
 
 const BATTERY_SEGMENTS := 9
 const CONDITION_SEGMENTS := 7
-const SPEED_SEGMENTS := 6
+const RING_SHADER := preload("res://world/vehicles/dashboard/speed_ring.gdshader")
+const RING_SIZE := Vector2(522, 480)     # the ring art (440 x 405), scaled
 
 ## Message kinds: the icon and colour of the bar.
 enum Kind { OK, INFO, WARNING, CRITICAL, HEAT }
@@ -68,7 +69,7 @@ var _boot := 1.0                  # 0 just powered on .. 1 booted
 var _status: Label
 var _status_block: ColorRect
 var _speed_digits: Label
-var _speed_segs: Array[TextureRect] = []
+var _ring: TextureRect
 var _charge_value: Label
 var _charge_icon: TextureRect
 var _battery_segs: Array[TextureRect] = []
@@ -93,7 +94,7 @@ func _ready() -> void:
 	_font = load(FONT) if ResourceLoader.exists(FONT) else null
 	_bold = load(FONT_BOLD) if ResourceLoader.exists(FONT_BOLD) else _font
 	for n in ["dashboard_frame", "battery_segment_active", "battery_segment_inactive", "condition_segment_active",
-			"condition_segment_inactive", "speed_segment_active", "speed_segment_inactive", "hazard_stripes",
+			"condition_segment_inactive", "speed_ring", "hazard_stripes",
 			"icon_charge", "icon_condition", "icon_range", "icon_system", "icon_ok", "icon_warning", "icon_critical",
 			"icon_temperature"]:
 		_tex[n] = load(ART + n + ".png")
@@ -208,9 +209,7 @@ func _process(delta: float) -> void:
 	_speed_shown = lerpf(_speed_shown, _speed_target, clampf(delta * speed_follow, 0.0, 1.0))
 	var shown := _speed_shown * smoothstep(0.3, 1.0, _boot)
 	_speed_digits.text = "%03d" % clampi(roundi(shown), 0, 999)
-	var lit := ceili(clampf(shown / _top, 0.0, 1.0) * SPEED_SEGMENTS - 0.15)
-	for i in SPEED_SEGMENTS:
-		_speed_segs[i].texture = _tex["speed_segment_active" if i < lit else "speed_segment_inactive"]
+	(_ring.material as ShaderMaterial).set_shader_parameter("fill", clampf(shown / _top, 0.0, 1.0))
 	_draw_battery()
 	_draw_condition()
 	# The message bar: types out, glows once when it changes.
@@ -287,11 +286,16 @@ func _build() -> void:
 	_status_block.size = Vector2(34, 34)
 	add_child(_status_block)
 	# Speed.
-	_label("SPEED", Vector2(100, 168), 66, amber)
-	_speed_digits = _label("000", Vector2(66, 162), 312, amber, 560, HORIZONTAL_ALIGNMENT_CENTER, 0, 0, true)
-	_label("KM/H", Vector2(632, 440), 48, amber)
-	for i in SPEED_SEGMENTS:
-		_speed_segs.append(_image("speed_segment_inactive", Vector2(80 + i * 112, 552), Vector2(112, 78)))
+	_label("SPEED", Vector2(70, 168), 66, amber)
+	# The speedometer: the ring's ticks light round with the speed, the
+	# digits in its middle.
+	_ring = _image("speed_ring", Vector2(236, 160), RING_SIZE)
+	var rm := ShaderMaterial.new()
+	rm.shader = RING_SHADER
+	rm.set_shader_parameter("aspect", RING_SIZE.x / RING_SIZE.y)
+	_ring.material = rm
+	_speed_digits = _label("000", Vector2(236, 304), 156, amber, RING_SIZE.x, HORIZONTAL_ALIGNMENT_CENTER, 0, 0, true)
+	_label("KM/H", Vector2(236, 478), 46, amber, RING_SIZE.x, HORIZONTAL_ALIGNMENT_CENTER)
 	# Charge.
 	_charge_icon = _image("icon_charge", Vector2(1128, 176), Vector2(44, 60))
 	_label("CHARGE", Vector2(838, 168), 66, amber)
