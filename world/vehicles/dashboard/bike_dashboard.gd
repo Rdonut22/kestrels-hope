@@ -21,7 +21,8 @@ signal state_changed(state: StringName)
 
 const DESIGN := Vector2(1600, 900)
 const ART := "res://world/vehicles/dashboard/art/"
-const FONT := "res://ui/fonts/vt323-latin-400-normal.woff2"
+const FONT := "res://ui/fonts/0xProto-Regular.ttf"
+const FONT_BOLD := "res://ui/fonts/0xProto-Bold.ttf"
 
 @export_group("Thresholds")
 ## Charge (0..1) at or below which LOW BATTERY shows.
@@ -56,6 +57,7 @@ enum Kind { OK, INFO, WARNING, CRITICAL, HEAT }
 var state: StringName = &"nominal"
 
 var _font: FontFile
+var _bold: FontFile
 var _speed_shown := 0.0
 var _t := 0.0
 var _pulse := 0.0                 # 1 just changed .. 0
@@ -89,6 +91,7 @@ func _ready() -> void:
 	custom_minimum_size = DESIGN
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_font = load(FONT) if ResourceLoader.exists(FONT) else null
+	_bold = load(FONT_BOLD) if ResourceLoader.exists(FONT_BOLD) else _font
 	for n in ["dashboard_frame", "battery_segment_active", "battery_segment_inactive", "condition_segment_active",
 			"condition_segment_inactive", "speed_segment_active", "speed_segment_inactive", "hazard_stripes",
 			"icon_charge", "icon_condition", "icon_range", "icon_system", "icon_ok", "icon_warning", "icon_critical",
@@ -276,34 +279,34 @@ func _build() -> void:
 	_image("dashboard_frame", Vector2.ZERO, DESIGN)
 	# Header.
 	_image("icon_system", Vector2(92, 70), Vector2(48, 46))
-	_label("HVR-BIKE // SYS v3.7", Vector2(165, 52), 68, amber)
-	_status = _label("ONLINE", Vector2(1150, 52), 68, amber, 260, HORIZONTAL_ALIGNMENT_RIGHT)
+	_label("HVR-BIKE // SYS v3.7", Vector2(165, 62), 50, amber)
+	_status = _label("ONLINE", Vector2(1110, 62), 50, amber, 300, HORIZONTAL_ALIGNMENT_RIGHT)
 	_status_block = ColorRect.new()
 	_status_block.color = amber
 	_status_block.position = Vector2(1432, 80)
 	_status_block.size = Vector2(34, 34)
 	add_child(_status_block)
 	# Speed.
-	_label("SPEED", Vector2(110, 168), 76, amber)
-	_speed_digits = _label("000", Vector2(60, 160), 430, amber, 560, HORIZONTAL_ALIGNMENT_CENTER, 14, 6)
-	_label("KM/H", Vector2(628, 436), 76, amber)
+	_label("SPEED", Vector2(110, 180), 56, amber)
+	_speed_digits = _label("000", Vector2(70, 168), 300, amber, 540, HORIZONTAL_ALIGNMENT_CENTER, 0, 0, true)
+	_label("KM/H", Vector2(620, 440), 44, amber)
 	for i in SPEED_SEGMENTS:
 		_speed_segs.append(_image("speed_segment_inactive", Vector2(80 + i * 112, 552), Vector2(112, 78)))
 	# Charge.
 	_charge_icon = _image("icon_charge", Vector2(1085, 182), Vector2(44, 60))
-	_label("CHARGE", Vector2(840, 168), 76, amber)
+	_label("CHARGE", Vector2(840, 180), 56, amber)
 	for i in BATTERY_SEGMENTS:
 		_battery_segs.append(_image("battery_segment_inactive", Vector2(840 + i * 50, 272), Vector2(54, 46)))
 	_battery_box = _outline(Rect2(826, 262, 9 * 50 + 32, 66), amber)
-	_charge_value = _label("--%", Vector2(1340, 236), 110, amber, 190, HORIZONTAL_ALIGNMENT_RIGHT, 4)
+	_charge_value = _label("--%", Vector2(1316, 238), 76, amber, 220, HORIZONTAL_ALIGNMENT_RIGHT, 0, 0, true)
 	# Range.
-	_image("icon_range", Vector2(838, 393), Vector2(41, 39))
-	_label("RANGE", Vector2(900, 366), 76, amber)
-	_range_value = _label("---.- KM", Vector2(1150, 362), 84, amber, 380, HORIZONTAL_ALIGNMENT_RIGHT, 3)
+	_image("icon_range", Vector2(838, 406), Vector2(41, 39))
+	_label("RANGE", Vector2(900, 380), 56, amber)
+	_range_value = _label("---.- KM", Vector2(1110, 376), 60, amber, 420, HORIZONTAL_ALIGNMENT_RIGHT, 0, 0, true)
 	# Condition.
-	_cond_icon = _image("icon_condition", Vector2(838, 505), Vector2(50, 48))
-	_label("CONDITION", Vector2(905, 484), 76, amber)
-	_cond_value = _label("--%", Vector2(1290, 484), 84, amber, 240, HORIZONTAL_ALIGNMENT_RIGHT, 3)
+	_cond_icon = _image("icon_condition", Vector2(838, 518), Vector2(50, 48))
+	_label("CONDITION", Vector2(905, 494), 56, amber)
+	_cond_value = _label("--%", Vector2(1290, 490), 60, amber, 240, HORIZONTAL_ALIGNMENT_RIGHT, 0, 0, true)
 	for i in CONDITION_SEGMENTS:
 		_cond_segs.append(_image("condition_segment_inactive", Vector2(838 + i * 97, 585), Vector2(104, 33)))
 	_cond_box = _outline(Rect2(826, 575, CONDITION_SEGMENTS * 97 + 30, 53), amber)
@@ -315,7 +318,7 @@ func _build() -> void:
 	div.position = Vector2(318, 690)
 	div.size = Vector2(3, 116)
 	add_child(div)
-	_msg = _label("", Vector2(360, 690), 104, amber, 1120, HORIZONTAL_ALIGNMENT_LEFT, 4)
+	_msg = _label("", Vector2(360, 710), 72, amber, 1120, HORIZONTAL_ALIGNMENT_LEFT, 0, 2, true)
 
 
 ## A thin box drawn around a meter (hidden until it needs attention).
@@ -354,7 +357,7 @@ func _image(n: String, at: Vector2, sz: Vector2) -> TextureRect:
 
 
 func _label(text: String, at: Vector2, px: int, col: Color, width := 0.0,
-		align := HORIZONTAL_ALIGNMENT_LEFT, weight := 2, spacing := -1) -> Label:
+		align := HORIZONTAL_ALIGNMENT_LEFT, weight := 0, spacing := 1, bold := false) -> Label:
 	var l := Label.new()
 	l.text = text
 	l.position = at
@@ -362,14 +365,15 @@ func _label(text: String, at: Vector2, px: int, col: Color, width := 0.0,
 		l.size = Vector2(width, px * 1.1)
 	l.horizontal_alignment = align
 	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	if _font:
+	var face := _bold if bold else _font
+	if face:
 		var fv := FontVariation.new()
-		fv.base_font = _font
-		fv.spacing_glyph = spacing if spacing >= 0 else maxi(px / 22, 1)
+		fv.base_font = face
+		fv.spacing_glyph = spacing
 		l.add_theme_font_override("font", fv)
 	l.add_theme_font_size_override("font_size", px)
 	l.add_theme_color_override("font_color", col)
-	# A thin outline in the same colour: the bitmap face, a little heavier.
+	# An optional outline in the same colour, to make a face heavier.
 	l.add_theme_constant_override("outline_size", weight)
 	l.add_theme_color_override("font_outline_color", col)
 	add_child(l)

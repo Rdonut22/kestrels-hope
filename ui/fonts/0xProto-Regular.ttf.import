@@ -2,13 +2,13 @@
 
 importer="font_data_dynamic"
 type="FontFile"
-uid="uid://dr8ksrjnvl7a"
-path="res://.godot/imported/vt323-latin-400-normal.woff2-6074796a0162012517ae67a0fda256e4.fontdata"
+uid="uid://qlpdla23dw06"
+path="res://.godot/imported/0xProto-Regular.ttf-986122c6ad2b80ff13291f0995f4306c.fontdata"
 
 [deps]
 
-source_file="res://ui/fonts/vt323-latin-400-normal.woff2"
-dest_files=["res://.godot/imported/vt323-latin-400-normal.woff2-6074796a0162012517ae67a0fda256e4.fontdata"]
+source_file="res://ui/fonts/0xProto-Regular.ttf"
+dest_files=["res://.godot/imported/0xProto-Regular.ttf-986122c6ad2b80ff13291f0995f4306c.fontdata"]
 
 [params]
 
