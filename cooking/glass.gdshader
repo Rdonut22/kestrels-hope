@@ -10,6 +10,8 @@ uniform sampler2D screen_tex : hint_screen_texture, filter_linear_mipmap;
 uniform vec2 size = vec2(100.0, 100.0);
 uniform float margin = 16.0;
 uniform float radius = 16.0;
+// Corners cut off at 45 degrees by this much (0: just rounded).
+uniform float chamfer = 0.0;
 uniform float blur = 3.0;
 uniform vec4 tint : source_color = vec4(0.07, 0.065, 0.06, 0.62);
 uniform vec4 rim : source_color = vec4(1.0, 1.0, 1.0, 0.22);
@@ -32,6 +34,11 @@ float rounded_box(vec2 p, vec2 b, float r) {
 void fragment() {
 	vec2 p = local - size * 0.5;
 	float d = rounded_box(p, size * 0.5, radius);
+	if (chamfer > 0.0) {
+		vec2 h = size * 0.5;
+		float cut = (abs(p.x) + abs(p.y) - (h.x + h.y - chamfer)) * 0.70710678;
+		d = max(d, cut);
+	}
 	// The blurred background: the screen's mipmaps, plus a ring of taps
 	// (smooth even where mipmaps are coarse).
 	vec2 px = SCREEN_PIXEL_SIZE * exp2(blur);

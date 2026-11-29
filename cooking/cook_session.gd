@@ -237,6 +237,14 @@ func _update_held(delta: float) -> void:
 		if _drop != "":
 			kitchen.highlight(_drop, false)
 		_drop = drop
+	# Release arrows over everywhere it can go; amber over this one.
+	var spots := []
+	for tid: String in kitchen.targets:
+		if tid != id and kitchen.drop_prompt(_held, tid) != "":
+			var tp := kitchen.target_point(tid) + Vector3.UP * 0.2
+			if not cam.is_position_behind(tp):
+				spots.append([cam.unproject_position(tp), tid == _drop])
+	hud.set_markers(spots)
 	var prompt := kitchen.drop_prompt(_held, _drop) if _drop != "" else ""
 	_drop_ok = prompt != ""
 	if _drop != "":
@@ -271,6 +279,7 @@ func release() -> void:
 	_drop = ""
 	_drop_ok = false
 	hud.show_prompt("", Vector2.ZERO)
+	hud.set_markers([])
 	if held["type"] == "ingredient":
 		hud.set_held("")
 		if _held_outline:

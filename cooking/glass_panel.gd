@@ -12,6 +12,7 @@ const MARGIN := 18.0
 
 @export var radius := 16.0
 @export var padding := 12.0
+@export var chamfer := 0.0
 
 var _mat: ShaderMaterial
 
@@ -31,6 +32,7 @@ func _ready() -> void:
 	sb.set_content_margin_all(padding)
 	add_theme_stylebox_override("panel", sb)
 	_mat.set_shader_parameter("radius", radius)
+	_mat.set_shader_parameter("chamfer", chamfer)
 	_mat.set_shader_parameter("margin", MARGIN)
 	_fit()
 

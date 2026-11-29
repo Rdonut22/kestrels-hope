@@ -16,7 +16,7 @@ extends CanvasLayer
 ## left. Unused slots stay empty.
 
 const AMBER := Color(1.0, 0.62, 0.2)
-const RIM := Color(1.0, 1.0, 1.0, 0.2)
+const RIM := Color(1.0, 1.0, 1.0, 0.6)
 const RIM_HOVER := Color(1.0, 1.0, 1.0, 0.85)
 const FONT := "res://ui/fonts/barlow-condensed-latin-500-normal.woff2"
 const ORDER := ["coffee_grounds", "water", "meal_pack"]
@@ -34,6 +34,7 @@ var _hint: Label
 var _empty: Label
 var _hover := ""
 var _held := ""
+var _markers: Array = []
 var _t := 0.0
 
 
@@ -41,8 +42,11 @@ func _ready() -> void:
 	layer = 60
 	_font = load(FONT) if ResourceLoader.exists(FONT) else null
 	_panel = GlassPanel.new()
-	_panel.radius = 22.0
-	_panel.padding = 18.0
+	_panel.radius = 6.0
+	_panel.chamfer = 30.0
+	_panel.padding = 22.0
+	_panel.set_param("tint", Color(0.09, 0.085, 0.08, 0.78))
+	_panel.set_rim(Color(1, 1, 1, 0.35))
 	_panel.position = Vector2(30, 30)
 	add_child(_panel)
 	var box := VBoxContainer.new()
@@ -133,8 +137,9 @@ func _header() -> Control:
 
 func _glass_slot() -> GlassPanel:
 	var g := GlassPanel.new()
-	g.radius = 16.0
+	g.radius = 20.0
 	g.padding = 0.0
+	g.set_param("tint", Color(0.16, 0.155, 0.15, 0.62))
 	g.custom_minimum_size = SLOT
 	g.set_rim(RIM)
 	return g
@@ -309,6 +314,25 @@ func show_prompt(text: String, at: Vector2, strong := true) -> void:
 	_prompt.visible = true
 
 
+## The release arrows: a double chevron over each place the held thing can
+## go (white), amber over the one it's over. `spots`: [[screen point,
+## active], ...]; [] hides them.
+func set_markers(spots: Array) -> void:
+	while _markers.size() < spots.size():
+		var m := _Chevrons.new()
+		m.size = Vector2(90, 90)
+		add_child(m)
+		move_child(m, 0)
+		_markers.append(m)
+	for i in _markers.size():
+		var m: _Chevrons = _markers[i]
+		m.visible = i < spots.size()
+		if m.visible:
+			m.active = bool(spots[i][1])
+			m.base = (spots[i][0] as Vector2) - m.size * 0.5
+			m.queue_redraw()
+
+
 func set_hint(text: String) -> void:
 	_hint.text = text
 
@@ -342,6 +366,39 @@ class _PotIcon extends Control:
 		# Lid and knob.
 		draw_line(Vector2(s.x * 0.2, s.y * 0.28), Vector2(s.x * 0.8, s.y * 0.28), c, w, true)
 		draw_arc(Vector2(s.x * 0.5, s.y * 0.24), s.x * 0.08, PI, TAU, 10, c, w, true)
+
+
+## The release marker: two downward chevrons on a soft dark spot, white
+## (somewhere it can go) or amber (release here), bobbing gently.
+class _Chevrons extends Control:
+	var active := false
+	var base := Vector2.ZERO
+	var _t := 0.0
+
+	func _init() -> void:
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+	func _process(delta: float) -> void:
+		_t += delta
+		position = base + Vector2(0, sin(_t * 4.0) * (5.0 if active else 3.0))
+		queue_redraw()
+
+	func _draw() -> void:
+		var c := size * 0.5
+		# The soft dark spot behind.
+		for i in 12:
+			var r := 40.0 - i * 2.6
+			draw_circle(c, r, Color(0, 0, 0, 0.08))
+		var col := Color(1.0, 0.62, 0.2) if active else Color(1, 1, 1, 0.92)
+		if active:
+			for g in 3:
+				_chevrons(c, Color(col, 0.2), 10.0 - g * 2.5)
+		_chevrons(c, col, 4.5)
+
+	func _chevrons(c: Vector2, col: Color, w: float) -> void:
+		for k in 2:
+			var y := c.y - 13.0 + k * 18.0
+			draw_polyline(PackedVector2Array([Vector2(c.x - 17, y - 7), Vector2(c.x, y + 8), Vector2(c.x + 17, y - 7)]), col, w, true)
 
 
 ## A computer mouse (left button), in thin light lines.
