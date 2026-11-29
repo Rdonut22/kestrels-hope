@@ -12,7 +12,7 @@ uniform sampler2D picture : source_color, filter_linear, repeat_disable;
 // 0 off .. 1 on: below 0.5 the picture is a horizontal line opening out
 // (0.0 a dot, 0.25 a full-width line, 1.0 the whole picture).
 uniform float power = 1.0;
-uniform float brightness = 0.72;
+uniform float brightness = 0.88;
 uniform float glow = 0.55;
 // Ordered dithering: shading is built from a 4x4 Bayer pattern of dots
 // (this many dots across and down), in `levels` steps between the
@@ -23,7 +23,7 @@ uniform vec3 ink : source_color = vec3(0.86, 0.5, 0.16);
 uniform vec3 alert_ink : source_color = vec3(0.95, 0.27, 0.14);
 uniform vec3 background : source_color = vec3(0.13, 0.066, 0.02);
 // A soft, undithered bleed of light round bright marks.
-uniform float bleed = 0.22;
+uniform float bleed = 0.3;
 uniform float noise = 0.02;
 uniform float flicker = 0.012;
 uniform vec3 off_color : source_color = vec3(0.012, 0.011, 0.01);
