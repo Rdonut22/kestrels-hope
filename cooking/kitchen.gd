@@ -83,6 +83,12 @@ var _kettle_steam: CPUParticles3D
 var _pan_steam: CPUParticles3D
 var _mug_steam: CPUParticles3D
 var _sfx := {}
+const SOUND_SIZZLE := "res://cooking/sounds/sizzle_loop.ogg"
+const SOUND_POUR := "res://cooking/sounds/pour_one.ogg"
+const SOUND_DRINK := "res://cooking/sounds/drink_5s.ogg"
+var _sizzle: AudioStreamPlayer3D
+var _pour: AudioStreamPlayer3D
+var _drink: AudioStreamPlayer
 var _click: AudioStreamPlayer3D
 var _thunk: AudioStreamPlayer3D
 var _t := 0.0
@@ -93,6 +99,7 @@ func _ready() -> void:
 	mug = CookProps.mug()
 	add_child(mug)
 	mug.position = MUG_AT
+	mug.rotation.y = -PI / 2   # handle to the right, seen from the stove
 	bowl = CookProps.bowl()
 	add_child(bowl)
 	bowl.position = BOWL_AT
@@ -241,7 +248,16 @@ func _build_effects() -> void:
 	_mug_steam = CookProps.steam()
 	_mug_steam.amount = 10
 	add_child(_mug_steam)
-	for k in ["sizzle", "bubble", "burner_left", "burner_right", "pour"]:
+	# Recorded sounds (cooking/sounds): the sizzle loops while food cooks;
+	# pours and the drink play once.
+	_sizzle = _player3d(SOUND_SIZZLE, -8.0)
+	(_sizzle.stream as AudioStreamOggVorbis).loop = true
+	_pour = _player3d(SOUND_POUR, -4.0)
+	_drink = AudioStreamPlayer.new()
+	_drink.stream = load(SOUND_DRINK)
+	_drink.volume_db = -3.0
+	add_child(_drink)
+	for k in ["bubble", "burner_left", "burner_right"]:
 		var s := CookSfx.new()
 		s.kind = "burner" if k.begins_with("burner") else k
 		add_child(s)
@@ -298,8 +314,14 @@ func _process(delta: float) -> void:
 		_pan_steam.global_position = pan.global_position + Vector3(0, 0.06, 0)
 	var sizzle := clampf((pan_heat - 0.4) / 0.6, 0.0, 1.0) if pan_food else 0.0
 	_pan_steam.emitting = sizzle > 0.2 and pan_cooked > 0.3
-	(_sfx["sizzle"] as CookSfx).level = sizzle * (0.7 + 0.3 * clampf(stir, 0.0, 1.0))
-	(_sfx["sizzle"] as Node3D).global_position = _pan_steam.global_position
+	var sz := sizzle * (0.7 + 0.3 * clampf(stir, 0.0, 1.0))
+	_sizzle.global_position = _pan_steam.global_position
+	if sz > 0.02:
+		if not _sizzle.playing:
+			_sizzle.play()
+		_sizzle.volume_db = -8.0 + linear_to_db(sz)
+	elif _sizzle.playing:
+		_sizzle.stop()
 	_mug_steam.global_position = mug.global_position + Vector3(0, 0.11, 0)
 	_mug_steam.emitting = mug_hot and mug_fill > 0.5
 
@@ -414,13 +436,13 @@ func drop_ingredient(id: String, target: String, proxy: Node3D) -> void:
 			var stream := CookProps.stream(Color(0.4, 0.65, 0.9))
 			add_child(stream)
 			stream.visible = true
-			(_sfx["pour"] as CookSfx).level = 0.7
+			_play_pour(kettle.global_position)
 			var t := 0.0
 			while t < 0.8:
 				CookProps.set_stream(stream, proxy.global_position + proxy.global_basis * Vector3(0, 0.2, 0), kettle.global_position + Vector3(0, 0.08, 0))
 				t += get_process_delta_time()
 				await get_tree().process_frame
-			(_sfx["pour"] as CookSfx).level = 0.0
+			_pour.stop()
 			stream.queue_free()
 			kettle_water = minf(KETTLE_CAP, kettle_water + ing.use_amount)
 			gs.set_counter_amount("water", maxf(gs.counter_amount("water") - ing.use_amount, 0.0))
@@ -478,7 +500,7 @@ func drop_object(id: String, target: String) -> void:
 			var stream := CookProps.stream(Color(0.55, 0.62, 0.62), 0.6)
 			add_child(stream)
 			stream.visible = true
-			(_sfx["pour"] as CookSfx).level = 0.6
+			_play_pour(mug.global_position)
 			var t := 0.0
 			mug_hot = true
 			while t < 1.0:
@@ -487,7 +509,7 @@ func drop_object(id: String, target: String) -> void:
 				_show_mug()
 				t += get_process_delta_time()
 				await get_tree().process_frame
-			(_sfx["pour"] as CookSfx).level = 0.0
+			_pour.stop()
 			stream.queue_free()
 			mug_fill = 1.0
 			var water := Cookbook.ingredient("water")
@@ -523,15 +545,7 @@ func click(id: String) -> void:
 		return
 	busy = true
 	if id == "mug":
-		var home: Transform3D = targets["mug"]["home"]
-		var tw := create_tween()
-		tw.tween_property(mug, "global_position", mug.global_position + Vector3(-0.18, 0.18, 0), 0.4).set_trans(Tween.TRANS_SINE)
-		tw.tween_method(func(v: float) -> void:
-			mug_fill = 1.0 - v
-			_show_mug(), 0.0, 1.0, 1.2)
-		tw.tween_property(mug, "global_transform", home, 0.4).set_trans(Tween.TRANS_SINE)
-		await tw.finished
-		clink(mug.global_position, 1.4)
+		await _drink_coffee()
 		mug_grounds = false
 		mug_fill = 0.0
 		mug_hot = false
@@ -554,6 +568,64 @@ func click(id: String) -> void:
 		hud.call("show_message", dish.on_consume)
 	busy = false
 	changed.emit()
+
+
+## Drinking, in first person: the mug comes up to the middle of the view,
+## then right up to the camera, tipped toward it, while the coffee goes
+## down (the drinking sound, cooking/sounds/drink_5s.ogg); then back down.
+const DRINK_TIME := 4.2
+
+
+func _drink_coffee() -> void:
+	var cam := get_viewport().get_camera_3d()
+	var home: Transform3D = targets["mug"]["home"]
+	if cam == null:
+		return
+	var cb := cam.global_basis.orthonormalized()
+	# Upright, handle to the right; then tipped toward the camera.
+	var right := Vector3(cb.x.x, 0, cb.x.z).normalized()
+	var upright := Basis(right, Vector3.UP, right.cross(Vector3.UP))
+	var tipped := Basis(cb.x, 1.05) * upright
+	var rim := CookProps.mug_rim()
+	var middle := Transform3D(upright, cam.global_position - cb.z * 0.42 - cb.y * 0.09 - upright * rim + upright * Vector3(0, CookProps.MUG_HEIGHT * 0.5, 0))
+	var lips_at := cam.global_position - cb.z * 0.085 - cb.y * 0.035
+	var lips := Transform3D(tipped, lips_at - tipped * rim)
+	var start := mug.global_transform
+	await _move_mug(start, middle, 0.55)
+	_drink.play()
+	await _move_mug(middle, lips, 0.45)
+	var t := 0.0
+	while t < DRINK_TIME - 1.4:
+		t += get_process_delta_time()
+		mug_fill = 1.0 - t / (DRINK_TIME - 1.4)
+		_show_mug()
+		await get_tree().process_frame
+	mug_fill = 0.0
+	_show_mug()
+	await _move_mug(lips, middle, 0.4)
+	await _move_mug(middle, home, 0.6)
+	clink(mug.global_position, 1.4)
+
+
+func _move_mug(from: Transform3D, to: Transform3D, secs: float) -> void:
+	var tw := create_tween()
+	tw.tween_method(func(v: float) -> void:
+		mug.global_transform = from.interpolate_with(to, v), 0.0, 1.0, secs).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	await tw.finished
+
+
+func _player3d(path: String, db: float) -> AudioStreamPlayer3D:
+	var p := AudioStreamPlayer3D.new()
+	p.stream = load(path)
+	p.volume_db = db
+	p.unit_size = 2.0
+	add_child(p)
+	return p
+
+
+func _play_pour(at: Vector3) -> void:
+	_pour.global_position = at
+	_pour.play()
 
 
 func _show_mug() -> void:

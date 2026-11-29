@@ -45,29 +45,40 @@ static func _cyl(top: float, bottom: float, h: float, segs := 24) -> CylinderMes
 	return c
 
 
-## A ceramic mug with a "Liquid" (its height set by set_mug) and a
-## "Grounds" layer.
+## The user's ceramic mug (cooking/models/mug.glb: upright, its handle on
+## its +X), with a "Liquid" (its level set by set_mug) and a "Grounds"
+## layer inside. Origin at its bottom centre.
+const MUG_MODEL := "res://cooking/models/mug.glb"
+const MUG_HEIGHT := 0.09
+## In the model's units (1.276 tall): the body's centre is off to the side
+## of the handle, its inside from the bottom to near the rim.
+const MUG_SRC_H := 1.276
+const MUG_BODY_X := -0.21
+const MUG_IN_R := 0.47
+const MUG_IN_BOTTOM := 0.16
+const MUG_IN_TOP := 1.08
+
+
 static func mug() -> Node3D:
 	var root := Node3D.new()
 	root.name = "Mug"
-	var ceramic := mat("mug", Color(0.78, 0.74, 0.66), 0.55)
-	_mesh(root, _cyl(0.042, 0.038, 0.095), ceramic, Vector3(0, 0.0475, 0))
-	var rim := TorusMesh.new()
-	rim.inner_radius = 0.037
-	rim.outer_radius = 0.043
-	_mesh(root, rim, ceramic, Vector3(0, 0.095, 0))
-	var handle := TorusMesh.new()
-	handle.inner_radius = 0.018
-	handle.outer_radius = 0.028
-	var h := _mesh(root, handle, ceramic, Vector3(0.048, 0.05, 0))
-	h.rotation.x = PI / 2
-	var inside := _mesh(root, _cyl(0.037, 0.034, 0.002), mat("mug_in", Color(0.25, 0.22, 0.19), 0.7), Vector3(0, 0.012, 0), "Inside")
-	inside.visible = true
-	var grounds := _mesh(root, _cyl(0.035, 0.034, 0.008), mat("grounds", Color(0.16, 0.09, 0.05), 0.95), Vector3(0, 0.016, 0), "Grounds")
+	root.add_child(model(MUG_MODEL, MUG_HEIGHT))
+	var s := MUG_HEIGHT / MUG_SRC_H
+	var at := Vector3(MUG_BODY_X * s, 0, 0)
+	var r := MUG_IN_R * s
+	var grounds := _mesh(root, _cyl(r * 0.92, r * 0.85, 0.006), mat("grounds", Color(0.16, 0.09, 0.05), 0.95), at + Vector3(0, MUG_IN_BOTTOM * s + 0.004, 0), "Grounds")
 	grounds.visible = false
-	var liquid := _mesh(root, _cyl(0.0365, 0.034, 1.0), mat("coffee", Color(0.11, 0.06, 0.03), 0.15), Vector3(0, 0.01, 0), "Liquid")
+	var liquid := _mesh(root, _cyl(r, r * 0.85, 1.0), mat("coffee", Color(0.11, 0.06, 0.03), 0.15), at + Vector3(0, MUG_IN_BOTTOM * s, 0), "Liquid")
+	liquid.set_meta("bottom", MUG_IN_BOTTOM * s)
+	liquid.set_meta("height", (MUG_IN_TOP - MUG_IN_BOTTOM) * s)
 	liquid.visible = false
 	return root
+
+
+## The middle of the mug's rim, in the mug's own frame.
+static func mug_rim() -> Vector3:
+	var s := MUG_HEIGHT / MUG_SRC_H
+	return Vector3(MUG_BODY_X * s, MUG_HEIGHT, 0)
 
 
 ## How full the mug looks (0..1) and of what.
@@ -75,9 +86,9 @@ static func set_mug(m: Node3D, grounds: bool, fill: float, coffee: bool) -> void
 	(m.get_node("Grounds") as Node3D).visible = grounds and fill <= 0.01
 	var l := m.get_node("Liquid") as MeshInstance3D
 	l.visible = fill > 0.01
-	var h := 0.075 * clampf(fill, 0.0, 1.0)
+	var h := float(l.get_meta("height")) * clampf(fill, 0.0, 1.0)
 	l.scale = Vector3(1, maxf(h, 0.001), 1)
-	l.position.y = 0.012 + h * 0.5
+	l.position.y = float(l.get_meta("bottom")) + h * 0.5
 	l.material_override = mat("coffee", Color(0.11, 0.06, 0.03), 0.15) if coffee else mat("hot_water", Color(0.55, 0.62, 0.62), 0.05, 0.0, 0.6)
 
 
