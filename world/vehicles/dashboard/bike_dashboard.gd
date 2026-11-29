@@ -35,7 +35,7 @@ const FONT_BOLD := "res://ui/fonts/0xProto-Bold.ttf"
 @export var repair_below := 0.35
 @export_group("Colours")
 @export var amber := Color(1.0, 0.65, 0.13)
-@export var amber_dim := Color(1.0, 0.65, 0.13, 0.22)
+@export var amber_dim := Color(1.0, 0.65, 0.13, 0.4)
 @export var critical := Color(1.0, 0.24, 0.14)
 @export_group("Animation")
 ## How quickly the speed readout follows the real speed (per second).
