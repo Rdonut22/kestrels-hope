@@ -146,7 +146,7 @@ const BRAKE_AXIS := Vector2(-0.129, 0.036)
 ## model) is ahead of the grip, where the fingers reach it (radians).
 const BRAKE_ROLL := -1.0
 ## The console stands on the stem, its screen tipped back toward the rider.
-const CONSOLE_SCALE := 0.105
+const CONSOLE_SCALE := 0.12
 const CONSOLE_FOOT := Vector3(-0.06, 0.245, 0.0)   # middle of its bottom edge
 const CONSOLE_TILT := 0.44                         # radians back from upright
 const CONSOLE_HALF_HEIGHT := 0.823

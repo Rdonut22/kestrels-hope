@@ -279,34 +279,34 @@ func _build() -> void:
 	_image("dashboard_frame", Vector2.ZERO, DESIGN)
 	# Header.
 	_image("icon_system", Vector2(92, 70), Vector2(48, 46))
-	_label("HVR-BIKE // SYS v3.7", Vector2(165, 62), 50, amber)
-	_status = _label("ONLINE", Vector2(1110, 62), 50, amber, 300, HORIZONTAL_ALIGNMENT_RIGHT)
+	_label("HVR-BIKE // SYS v3.7", Vector2(160, 56), 60, amber)
+	_status = _label("ONLINE", Vector2(1110, 56), 60, amber, 300, HORIZONTAL_ALIGNMENT_RIGHT)
 	_status_block = ColorRect.new()
 	_status_block.color = amber
 	_status_block.position = Vector2(1432, 80)
 	_status_block.size = Vector2(34, 34)
 	add_child(_status_block)
 	# Speed.
-	_label("SPEED", Vector2(110, 180), 56, amber)
-	_speed_digits = _label("000", Vector2(70, 168), 300, amber, 540, HORIZONTAL_ALIGNMENT_CENTER, 0, 0, true)
-	_label("KM/H", Vector2(620, 440), 44, amber)
+	_label("SPEED", Vector2(100, 168), 66, amber)
+	_speed_digits = _label("000", Vector2(66, 162), 312, amber, 560, HORIZONTAL_ALIGNMENT_CENTER, 0, 0, true)
+	_label("KM/H", Vector2(632, 440), 48, amber)
 	for i in SPEED_SEGMENTS:
 		_speed_segs.append(_image("speed_segment_inactive", Vector2(80 + i * 112, 552), Vector2(112, 78)))
 	# Charge.
-	_charge_icon = _image("icon_charge", Vector2(1085, 182), Vector2(44, 60))
-	_label("CHARGE", Vector2(840, 180), 56, amber)
+	_charge_icon = _image("icon_charge", Vector2(1128, 176), Vector2(44, 60))
+	_label("CHARGE", Vector2(838, 168), 66, amber)
 	for i in BATTERY_SEGMENTS:
-		_battery_segs.append(_image("battery_segment_inactive", Vector2(840 + i * 50, 272), Vector2(54, 46)))
-	_battery_box = _outline(Rect2(826, 262, 9 * 50 + 32, 66), amber)
-	_charge_value = _label("--%", Vector2(1316, 238), 76, amber, 220, HORIZONTAL_ALIGNMENT_RIGHT, 0, 0, true)
+		_battery_segs.append(_image("battery_segment_inactive", Vector2(840 + i * 48, 276), Vector2(44, 38)))
+	_battery_box = _outline(Rect2(826, 263, BATTERY_SEGMENTS * 48 + 22, 58), amber)
+	_charge_value = _label("--%", Vector2(1296, 234), 84, amber, 240, HORIZONTAL_ALIGNMENT_RIGHT, 0, 0, true)
 	# Range.
 	_image("icon_range", Vector2(838, 406), Vector2(41, 39))
-	_label("RANGE", Vector2(900, 380), 56, amber)
-	_range_value = _label("---.- KM", Vector2(1110, 376), 60, amber, 420, HORIZONTAL_ALIGNMENT_RIGHT, 0, 0, true)
+	_label("RANGE", Vector2(894, 372), 66, amber)
+	_range_value = _label("---.- KM", Vector2(1110, 368), 72, amber, 420, HORIZONTAL_ALIGNMENT_RIGHT, 0, 0, true)
 	# Condition.
 	_cond_icon = _image("icon_condition", Vector2(838, 518), Vector2(50, 48))
-	_label("CONDITION", Vector2(905, 494), 56, amber)
-	_cond_value = _label("--%", Vector2(1290, 490), 60, amber, 240, HORIZONTAL_ALIGNMENT_RIGHT, 0, 0, true)
+	_label("CONDITION", Vector2(900, 486), 66, amber)
+	_cond_value = _label("--%", Vector2(1270, 482), 72, amber, 260, HORIZONTAL_ALIGNMENT_RIGHT, 0, 0, true)
 	for i in CONDITION_SEGMENTS:
 		_cond_segs.append(_image("condition_segment_inactive", Vector2(838 + i * 97, 585), Vector2(104, 33)))
 	_cond_box = _outline(Rect2(826, 575, CONDITION_SEGMENTS * 97 + 30, 53), amber)
@@ -318,7 +318,7 @@ func _build() -> void:
 	div.position = Vector2(318, 690)
 	div.size = Vector2(3, 116)
 	add_child(div)
-	_msg = _label("", Vector2(360, 710), 72, amber, 1120, HORIZONTAL_ALIGNMENT_LEFT, 0, 2, true)
+	_msg = _label("", Vector2(352, 698), 90, amber, 1140, HORIZONTAL_ALIGNMENT_LEFT, 0, 2, true)
 
 
 ## A thin box drawn around a meter (hidden until it needs attention).

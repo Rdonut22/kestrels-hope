@@ -22,7 +22,7 @@ uniform float flicker = 0.015;
 uniform vec3 off_color : source_color = vec3(0.012, 0.011, 0.01);
 uniform vec3 black_level : source_color = vec3(0.02, 0.012, 0.004);
 // The screen's corner rounding (in UV, of the height).
-uniform float corner = 0.05;
+uniform float corner = 0.07;
 uniform float aspect = 1.686;
 
 float hash(vec2 p) {

@@ -11,9 +11,10 @@ extends Node3D
 
 const SHADER := preload("res://world/vehicles/dashboard/crt_screen.gdshader")
 ## The glass, in the console model's units (measured from the model).
-const GLASS_CENTRE := Vector3(0.0045, 0.1935, 0.084)
-const GLASS_SIZE := Vector2(1.175, 0.697)
-const PIXELS := Vector2i(1024, 607)
+## It fills the glass and the dark lip around it, out to the metal frame.
+const GLASS_CENTRE := Vector3(0.002, 0.186, 0.084)
+const GLASS_SIZE := Vector2(1.27, 0.732)
+const PIXELS := Vector2i(1110, 640)
 
 @export var vehicle: Node3D
 ## Seconds for the tube to open out, and to collapse.
