@@ -240,7 +240,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			mesh.play_action("Interact")
 	if event.is_action_pressed("drink") and has_coffee:
 		has_coffee = false
-		hud.show_message("Ahh. That's the stuff.")
+		pass   # (his line here is held back for now: ui/hud.gd THOUGHTS)
 	if event.is_action_pressed("read") and held_book != "":
 		hud.open_book(held_book)
 

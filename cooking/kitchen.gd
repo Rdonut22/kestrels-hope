@@ -564,7 +564,7 @@ func click(id: String) -> void:
 			and not Game.state().objective_done(Game.state().EAT_TASK):
 		Game.state().complete_objective(Game.state().EAT_TASK)
 	var hud := get_tree().get_first_node_in_group("hud")
-	if hud and dish.on_consume != "":
+	if hud and dish.on_consume != "" and hud.get("THOUGHTS"):
 		hud.call("show_message", dish.on_consume)
 	busy = false
 	changed.emit()

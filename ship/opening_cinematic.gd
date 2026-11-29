@@ -292,7 +292,7 @@ func _hunger() -> void:
 		g.play()
 	await _wait(0.8)
 	if _hud:
-		await _hud.think(["I haven't eaten in days...", "Not like these rations are gonna last forever.", "Better make something."])
+		await _hud.think(["I haven't eaten in days...", "Not like these rations are gonna last forever.", "Better make something."], "", false, true)
 	Game.state().add_objective(Game.state().EAT_TASK)
 	queue_free()
 

@@ -121,13 +121,22 @@ func add_overlay(panel: Control) -> void:
 ## Gana (or Meki) thinking out loud. Lines are Strings (Gana) or
 ## [who, text]. With a `once` key the lines only ever play the first time.
 ## Await the result to wait until they've all been shown.
-func think(lines: Array, once := "", interrupt := false) -> void:
+func think(lines: Array, once := "", interrupt := false, keep := false) -> void:
+	# Only the opening in Gana's quarters speaks for now (the user's call):
+	# every other thought or line is held back unless it's marked `keep`.
+	# Set THOUGHTS true to bring them all back.
+	if not THOUGHTS and not keep:
+		return
 	if once != "":
 		if Game.state().has_flag(once):
 			return
 		Game.state().set_flag(once)
 	_thoughts.say(lines, interrupt)
 	await _thoughts.finished
+
+
+## Gana's and Meki's lines outside the quarters' opening (see think).
+const THOUGHTS := false
 
 
 func is_thinking() -> bool:
