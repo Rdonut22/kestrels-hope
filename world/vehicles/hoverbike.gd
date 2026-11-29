@@ -46,6 +46,10 @@ const EYE_FORWARD := 0.12
 ## handlebars and the front of the bike are in view.
 const EYE_PITCH := -0.24
 
+## The engine starting (true) or shutting off (false): the console's
+## screen (world/vehicles/dashboard/bike_screen.gd) powers on and off.
+signal power_changed(on: bool)
+
 var rider: Node3D               # the player while riding
 var speed := 0.0                # along the bike's facing, m/s
 var _body: Node3D               # tips and bobs; holds the model
@@ -168,6 +172,7 @@ var _toggles: Array[Node3D] = []
 var _lever: Node3D
 var _twist_grip: Node3D
 var _switch_panel: Node3D
+var _screen: BikeScreen
 
 
 func _build_cockpit() -> void:
@@ -184,6 +189,12 @@ func _build_cockpit() -> void:
 	var up := Vector3(-sin(CONSOLE_TILT), cos(CONSOLE_TILT), 0.0)
 	var b := Basis(Vector3(0, 0, -1), up, n).scaled_local(Vector3.ONE * CONSOLE_SCALE)
 	_add_part("Console", PART_CONSOLE, Transform3D(b, CONSOLE_FOOT + up * CONSOLE_HALF_HEIGHT * CONSOLE_SCALE))
+	# Its screen: the live dashboard, laid over the model's glass.
+	_screen = BikeScreen.new()
+	_screen.name = "Screen"
+	_screen.vehicle = self
+	_screen.draw_distance = NEAR_DISTANCE
+	_cockpit.back().add_child(_screen)
 	# Switch panel: its face (+Z) up and toward the rider, its -X end on his
 	# left (+Z), so ToggleL is the left one.
 	var sn := Vector3(sin(SWITCHES_TILT), cos(SWITCHES_TILT), 0.0)
@@ -376,6 +387,7 @@ func flip_switch() -> bool:
 	if not switches.has(false):
 		running = true
 		_since_start = 0.0
+		power_changed.emit(true)
 		_powering_down = 0.0
 		if _down_sound and _down_sound.playing:
 			_down_sound.stop()
@@ -393,6 +405,8 @@ func shut_down() -> void:
 	switches = [false, false]
 	_since_start = -1.0
 	_play_click()
+	if was_running:
+		power_changed.emit(false)
 	if was_running and _down_sound and _down_sound.is_inside_tree():
 		_powering_down = _down_sound.stream.get_length()
 		_down_sound.play()
@@ -726,6 +740,16 @@ func _lean(delta: float, steer: float) -> void:
 
 # ------------------------------------------------------------------ saving
 
+## The dashboard's readings (bike_screen.gd asks each frame it's on). The
+## bike has no battery, damage, heat or weather systems yet, so those stay
+## unknown and the dashboard shows dashes for them.
+func telemetry(t: BikeTelemetry) -> void:
+	t.powered = running
+	t.starting = running and not can_drive()
+	t.speed_kmh = absf(speed) * 3.6
+	t.top_kmh = boost_speed * 3.6
+
+
 func save_state() -> Dictionary:
 	return {"position": [global_position.x, global_position.y, global_position.z], "yaw": rotation.y, "running": running, "lights": lights_on}
 
@@ -745,5 +769,7 @@ func load_state(d: Dictionary) -> void:
 	_lift = 1.0 if running else 0.0
 	_run_level = 1.0 if running else 0.0
 	_rev = 0.0
+	if _screen:
+		_screen.set_power_now(running)
 	_lean(0.0, 0.0)
 	reset_physics_interpolation()
