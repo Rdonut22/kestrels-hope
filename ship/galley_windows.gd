@@ -75,6 +75,7 @@ const KETTLE_SCALE := 0.4
 const KETTLE_BOTTOM := 0.952
 const KETTLE_AT := Vector2(0.4, -0.1)
 const STOVE_AT := Vector2(5.86, -5.1)   # (x, z) of its centre on the counter
+const CHEF_TRACK_X := 5.98    # the chefbot's track, over the window counter
 const BEZEL_W := 0.055
 const BEZEL_D := 0.035
 # The bay's solid in (x, y): just inside the fuselage's curve below the
@@ -271,6 +272,15 @@ func _build() -> void:
 		kitchen.kettle = kettle
 		kitchen.cabinet = cab
 		add_child(kitchen)
+	# The cooking robot on its ceiling track over the window counter
+	# (cooking/chefbot.gd); parked, not working yet.
+	var chef := Chefbot.new()
+	chef.name = "Chefbot"
+	chef.position = Vector3(CHEF_TRACK_X, 0, 0)
+	chef.ceiling_y = CEIL_Y
+	chef.track_from = Z_RANGE.x + 0.18
+	chef.track_to = Z_RANGE.y - 0.18
+	add_child(chef)
 	var body := StaticBody3D.new()
 	body.name = "AftCounterBody"
 	var cs := CollisionShape3D.new()
