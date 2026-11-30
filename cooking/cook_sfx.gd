@@ -3,13 +3,15 @@ extends AudioStreamPlayer3D
 
 ## Placeholder kitchen sounds, made as they play (no sound files yet; see
 ## cooking/README.md): "sizzle" (food in a hot pan), "bubble" (water
-## coming to the boil), "burner" (the gas hiss of a lit burner) and "pour"
-## (a pouring stream). Set `level` 0..1; at 0 it falls silent.
+## coming to the boil), "burner" (a lit hob's quiet electric hum) and
+## "pour" (a pouring stream). Set `level` 0..1; at 0 it falls silent.
 
 @export_enum("sizzle", "bubble", "burner", "pour") var kind := "sizzle"
 var level := 0.0
 
 const RATE := 22050.0
+## How loud the hob's hum is (it's meant to be barely there).
+const HUM_LEVEL := 0.12
 var _gen: AudioStreamGeneratorPlayback
 var _lp := 0.0
 var _lp2 := 0.0
@@ -68,9 +70,15 @@ func _sample() -> float:
 			_phase = fmod(_phase + _pop_f / RATE, 1.0)
 			return _lp * 0.6 + sin(_phase * TAU) * _pop * 0.25
 		"burner":
-			_lp += (n - _lp) * 0.08
-			_lp2 += (_lp - _lp2) * 0.08
-			return (_lp - _lp2) * 1.6
+			# A quiet electric hum: 100 Hz and two soft overtones, with a
+			# slow wobble and the faintest buzz, rather than a gas hiss.
+			_phase = fmod(_phase + 100.0 / RATE, 1.0)
+			_pop_f = fmod(_pop_f + 0.37 / RATE, 1.0)
+			var a := _phase * TAU
+			var hum := sin(a) * 0.55 + sin(a * 2.0) * 0.3 + sin(a * 3.0) * 0.12
+			_lp += (n - _lp) * 0.3
+			var wobble := 0.9 + 0.1 * sin(_pop_f * TAU)
+			return (hum * wobble + _lp * 0.03) * HUM_LEVEL
 		"pour":
 			_lp += (n - _lp) * 0.12
 			return _lp * 0.8 * (0.8 + 0.2 * sin(Time.get_ticks_msec() * 0.03))
