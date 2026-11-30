@@ -7,7 +7,8 @@ extends Control
 ## the dashboard works out its state from it.
 ##
 ## Layout (in DESIGN pixels, the user's 1600x900 frame, art/
-## dashboard_frame.png): a header (system name, status), speed on the left,
+## dashboard_frame.png, its message box shortened to the right side in
+## dashboard_frame_short_bar.png): a header (system name, status), speed on the left,
 ## charge / range / condition on the right, and a message bar along the
 ## bottom. Readouts the vehicle has no data for show dashes.
 ##
@@ -50,7 +51,7 @@ const FONT_BOLD := "res://ui/fonts/0xProto-Bold.ttf"
 const BATTERY_SEGMENTS := 9
 const CONDITION_SEGMENTS := 7
 const RING_SHADER := preload("res://world/vehicles/dashboard/speed_ring.gdshader")
-const RING_SIZE := Vector2(556, 512)     # the ring art (440 x 405), scaled
+const RING_SIZE := Vector2(713, 656)     # the ring art (440 x 405), scaled
 
 ## Message kinds: the icon and colour of the bar.
 enum Kind { OK, INFO, WARNING, CRITICAL, HEAT }
@@ -94,7 +95,7 @@ func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_font = load(FONT) if ResourceLoader.exists(FONT) else null
 	_bold = load(FONT_BOLD) if ResourceLoader.exists(FONT_BOLD) else _font
-	for n in ["dashboard_frame", "battery_segment_active", "battery_segment_inactive", "condition_segment_active",
+	for n in ["dashboard_frame_short_bar", "battery_segment_active", "battery_segment_inactive", "condition_segment_active",
 			"condition_segment_inactive", "speed_ring", "hazard_stripes",
 			"icon_charge", "icon_condition", "icon_range", "icon_system", "icon_ok", "icon_warning", "icon_critical",
 			"icon_temperature"]:
@@ -278,7 +279,7 @@ func _build() -> void:
 	bg.color = Color(0, 0, 0, 1)
 	bg.size = DESIGN
 	add_child(bg)
-	_image("dashboard_frame", Vector2.ZERO, DESIGN)
+	_image("dashboard_frame_short_bar", Vector2.ZERO, DESIGN)
 	# Header.
 	_image("icon_system", Vector2(92, 70), Vector2(48, 46))
 	_label("HVR-BIKE // SYS v3.7", Vector2(160, 56), 60, amber)
@@ -291,13 +292,13 @@ func _build() -> void:
 	# Speed.
 	# The speedometer: the ring's ticks light round with the speed, the
 	# digits in its middle.
-	_ring = _image("speed_ring", Vector2(135, 145), RING_SIZE)
+	_ring = _image("speed_ring", Vector2(62, 170), RING_SIZE)
 	var rm := ShaderMaterial.new()
 	rm.shader = RING_SHADER
 	rm.set_shader_parameter("aspect", RING_SIZE.x / RING_SIZE.y)
 	_ring.material = rm
-	_speed_digits = _label("000", Vector2(135, 300), 160, amber, RING_SIZE.x, HORIZONTAL_ALIGNMENT_CENTER, 0, 0, true)
-	_label("KM/H", Vector2(135, 488), 52, amber, RING_SIZE.x, HORIZONTAL_ALIGNMENT_CENTER)
+	_speed_digits = _label("000", Vector2(62, 356), 204, amber, RING_SIZE.x, HORIZONTAL_ALIGNMENT_CENTER, 0, 0, true)
+	_label("KM/H", Vector2(62, 610), 62, amber, RING_SIZE.x, HORIZONTAL_ALIGNMENT_CENTER)
 	# Charge.
 	_charge_icon = _image("icon_charge", Vector2(1128, 176), Vector2(44, 60))
 	_label("CHARGE", Vector2(838, 168), 66, amber)
@@ -317,14 +318,14 @@ func _build() -> void:
 		_cond_segs.append(_image("condition_segment_inactive", Vector2(838 + i * 97, 585), Vector2(104, 33)))
 	_cond_box = _outline(Rect2(826, 575, CONDITION_SEGMENTS * 97 + 30, 53), amber)
 	# The message bar.
-	_msg_stripes = _image("hazard_stripes", Vector2(84, 680), Vector2(75, 132))
-	_msg_icon = _image("icon_ok", Vector2(190, 698), Vector2(96, 96))
+	_msg_stripes = _image("hazard_stripes", Vector2(822, 680), Vector2(32, 130))
+	_msg_icon = _image("icon_ok", Vector2(866, 710), Vector2(72, 72))
 	_msg_div = ColorRect.new()
 	_msg_div.color = Color(amber, 0.6)
-	_msg_div.position = Vector2(318, 690)
+	_msg_div.position = Vector2(950, 690)
 	_msg_div.size = Vector2(3, 116)
 	add_child(_msg_div)
-	_msg = _label("", Vector2(352, 698), 90, amber, 1140, HORIZONTAL_ALIGNMENT_LEFT, 0, 2, true)
+	_msg = _label("", Vector2(968, 720), 46, amber, 556, HORIZONTAL_ALIGNMENT_LEFT, 0, 2, true)
 
 
 ## A thin box drawn around a meter (hidden until it needs attention).
