@@ -15,7 +15,7 @@ extends Control
 ## rest of the layout never moves): BATTERY DEPLETED, CRITICAL POWER,
 ## SYSTEM OVERHEATING, REPAIR REQUIRED, LOW BATTERY, any alert pushed with
 ## push_alert() (weather and such, later), BATTERY CHARGING, CHARGE
-## COMPLETE, STARTING UP, SYSTEMS NOMINAL.
+## COMPLETE, STARTING UP; in normal running the bar is left empty.
 
 signal state_changed(state: StringName)
 
@@ -50,12 +50,12 @@ const FONT_BOLD := "res://ui/fonts/0xProto-Bold.ttf"
 const BATTERY_SEGMENTS := 9
 const CONDITION_SEGMENTS := 7
 const RING_SHADER := preload("res://world/vehicles/dashboard/speed_ring.gdshader")
-const RING_SIZE := Vector2(522, 480)     # the ring art (440 x 405), scaled
+const RING_SIZE := Vector2(556, 512)     # the ring art (440 x 405), scaled
 
 ## Message kinds: the icon and colour of the bar.
 enum Kind { OK, INFO, WARNING, CRITICAL, HEAT }
 
-var state: StringName = &"nominal"
+var state: StringName = &""          # set from the first readings
 
 var _font: FontFile
 var _bold: FontFile
@@ -82,6 +82,7 @@ var _cond_box: Panel
 var _msg: Label
 var _msg_icon: TextureRect
 var _msg_stripes: TextureRect
+var _msg_div: ColorRect
 var _msg_text := ""
 var _msg_kind: int = Kind.OK
 var _tex := {}
@@ -146,7 +147,7 @@ var _last: BikeTelemetry
 
 ## The most important thing to say: [state, text, priority, kind].
 func _resolve(t: BikeTelemetry) -> Array:
-	var c: Array = [&"nominal", "SYSTEMS NOMINAL", 10, Kind.OK]
+	var c: Array = [&"nominal", "", 10, Kind.OK]
 	var options: Array = []
 	if t.has_charge():
 		if t.charge <= 0.0:
@@ -194,6 +195,8 @@ func _apply_state(c: Array) -> void:
 		Kind.INFO:
 			icon = "icon_system"
 	_msg_icon.texture = _tex[icon]
+	_msg_icon.visible = _msg_text != ""
+	_msg_div.visible = _msg_text != ""
 	_msg_stripes.visible = _msg_kind in [Kind.WARNING, Kind.CRITICAL, Kind.HEAT]
 	state_changed.emit(state)
 
@@ -286,16 +289,15 @@ func _build() -> void:
 	_status_block.size = Vector2(34, 34)
 	add_child(_status_block)
 	# Speed.
-	_label("SPEED", Vector2(70, 168), 66, amber)
 	# The speedometer: the ring's ticks light round with the speed, the
 	# digits in its middle.
-	_ring = _image("speed_ring", Vector2(236, 160), RING_SIZE)
+	_ring = _image("speed_ring", Vector2(135, 145), RING_SIZE)
 	var rm := ShaderMaterial.new()
 	rm.shader = RING_SHADER
 	rm.set_shader_parameter("aspect", RING_SIZE.x / RING_SIZE.y)
 	_ring.material = rm
-	_speed_digits = _label("000", Vector2(236, 304), 156, amber, RING_SIZE.x, HORIZONTAL_ALIGNMENT_CENTER, 0, 0, true)
-	_label("KM/H", Vector2(236, 478), 46, amber, RING_SIZE.x, HORIZONTAL_ALIGNMENT_CENTER)
+	_speed_digits = _label("000", Vector2(135, 300), 160, amber, RING_SIZE.x, HORIZONTAL_ALIGNMENT_CENTER, 0, 0, true)
+	_label("KM/H", Vector2(135, 488), 52, amber, RING_SIZE.x, HORIZONTAL_ALIGNMENT_CENTER)
 	# Charge.
 	_charge_icon = _image("icon_charge", Vector2(1128, 176), Vector2(44, 60))
 	_label("CHARGE", Vector2(838, 168), 66, amber)
@@ -317,11 +319,11 @@ func _build() -> void:
 	# The message bar.
 	_msg_stripes = _image("hazard_stripes", Vector2(84, 680), Vector2(75, 132))
 	_msg_icon = _image("icon_ok", Vector2(190, 698), Vector2(96, 96))
-	var div := ColorRect.new()
-	div.color = Color(amber, 0.6)
-	div.position = Vector2(318, 690)
-	div.size = Vector2(3, 116)
-	add_child(div)
+	_msg_div = ColorRect.new()
+	_msg_div.color = Color(amber, 0.6)
+	_msg_div.position = Vector2(318, 690)
+	_msg_div.size = Vector2(3, 116)
+	add_child(_msg_div)
 	_msg = _label("", Vector2(352, 698), 90, amber, 1140, HORIZONTAL_ALIGNMENT_LEFT, 0, 2, true)
 
 
