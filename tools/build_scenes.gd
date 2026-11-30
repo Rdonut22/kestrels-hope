@@ -832,8 +832,9 @@ func _doors() -> void:
 		_add(sensor, scs, "Shape")
 		var sp := AudioStreamPlayer3D.new()
 		sp.stream = sound
-		sp.volume_db = -8.0
-		sp.unit_size = 3.0
+		sp.volume_db = -18.0   # (sliding_door.gd sets these too)
+		sp.unit_size = 2.0
+		sp.max_distance = 14.0
 		sp.position = Vector3(0, 2.0, 0)
 		_add(door, sp, "Sound")
 

@@ -21,6 +21,11 @@ var _right: Node3D
 var _left_z := 0.0
 var _right_z := 0.0
 var _sound: AudioStreamPlayer3D
+## The open/close sound: its loudness, the distance it's at full loudness
+## within, and how far it carries at all (metres).
+const SOUND_DB := -18.0
+const SOUND_UNIT := 2.0
+const SOUND_RANGE := 14.0
 
 func _ready() -> void:
 	_left = $LeafLeft
@@ -28,6 +33,11 @@ func _ready() -> void:
 	_left_z = _left.position.z
 	_right_z = _right.position.z
 	_sound = get_node_or_null("Sound")
+	if _sound:
+		# Quiet enough not to carry through the whole ship.
+		_sound.volume_db = SOUND_DB
+		_sound.unit_size = SOUND_UNIT
+		_sound.max_distance = SOUND_RANGE
 	var sensor: Area3D = $Sensor
 	sensor.body_entered.connect(_on_body_entered)
 	sensor.body_exited.connect(_on_body_exited)
