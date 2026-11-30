@@ -76,6 +76,8 @@ const KETTLE_BOTTOM := 0.952
 const KETTLE_AT := Vector2(0.4, -0.1)
 const STOVE_AT := Vector2(5.86, -5.1)   # (x, z) of its centre on the counter
 const CHEF_TRACK_X := 5.98    # the chefbot's track, over the window counter
+const RADIO_AT := Vector2(5.98, -3.9)   # (x, z) on the window counter, right of the stove
+const RADIO_YAW := -2.2                  # its front toward the galley, turned a little to the stove
 const BEZEL_W := 0.055
 const BEZEL_D := 0.035
 # The bay's solid in (x, y): just inside the fuselage's curve below the
@@ -281,6 +283,13 @@ func _build() -> void:
 	chef.track_from = Z_RANGE.x + 0.18
 	chef.track_to = Z_RANGE.y - 0.18
 	add_child(chef)
+	# A radio on the counter, right of the stove, playing a chiptune
+	# (ship/galley_radio.gd); turned toward the galley.
+	var radio := GalleyRadio.new()
+	radio.name = "Radio"
+	radio.position = Vector3(RADIO_AT.x, SILL_Y + 0.04, RADIO_AT.y)
+	radio.rotation.y = RADIO_YAW
+	add_child(radio)
 	var body := StaticBody3D.new()
 	body.name = "AftCounterBody"
 	var cs := CollisionShape3D.new()
