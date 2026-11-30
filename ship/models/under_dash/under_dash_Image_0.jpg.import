@@ -3,9 +3,10 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://dlggx6nsorgxs"
-path="res://.godot/imported/under_dash_Image_0.jpg-a9f1bade9fea500beb2cd26c09de47be.ctex"
+path.s3tc="res://.godot/imported/under_dash_Image_0.jpg-a9f1bade9fea500beb2cd26c09de47be.s3tc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "d6c2fa068c4635704d12a68c5f3266c8"
@@ -14,11 +15,11 @@ generator_parameters={
 [deps]
 
 source_file="res://ship/models/under_dash/under_dash_Image_0.jpg"
-dest_files=["res://.godot/imported/under_dash_Image_0.jpg-a9f1bade9fea500beb2cd26c09de47be.ctex"]
+dest_files=["res://.godot/imported/under_dash_Image_0.jpg-a9f1bade9fea500beb2cd26c09de47be.s3tc.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0
@@ -40,4 +41,4 @@ process/normal_map_invert_y=false
 process/hdr_as_srgb=false
 process/hdr_clamp_exposure=false
 process/size_limit=0
-detect_3d/compress_to=1
+detect_3d/compress_to=0
