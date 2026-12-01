@@ -37,9 +37,10 @@ static func height(x: float, z: float) -> float:
 
 ## The height for the terrain's coarse mesh and collision
 ## (tools/build_scenes.gd): the ground, dropped a little under the creek's
-## own finer ground strip (world/creek/creek.gd) so it can't show through.
+## own finer ground strip (world/creek/creek.gd), and under the coast's
+## (world/cliffs/cliffs.gd), so it can't show through.
 static func mesh_height(x: float, z: float) -> float:
-	return height(x, z) - Creek.terrain_drop(x, z)
+	return height(x, z) - maxf(Creek.terrain_drop(x, z), Cliff.terrain_drop(x, z))
 
 
 static func _raw_height(x: float, z: float) -> float:

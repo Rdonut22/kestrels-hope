@@ -24,6 +24,7 @@ const ROCK_HI := "res://world/cliffs/models/cliff_rock_hi.glb"
 const ROCK := "res://world/cliffs/models/cliff_rock.glb"
 const ROCK_FAR := "res://world/cliffs/models/cliff_rock_far.glb"
 const OCEAN_SHADER := preload("res://world/cliffs/ocean.gdshader")
+const GROUND_MAT := "res://world/materials/ground.tres"
 
 ## The rock model's half-size (model units): across, up, deep.
 const HALF := Vector3(0.95, 0.8, 0.66)
@@ -99,6 +100,7 @@ func _ready() -> void:
 				node.add_child(_multimesh("Tier%dFar" % t, meshes[2], xfs, mid_range, far_range))
 		x = x1
 	add_child(_ocean())
+	_build_coast_ground()
 	if not Engine.is_editor_hint():
 		add_child(_barrier())
 
@@ -199,12 +201,73 @@ func _ocean() -> MeshInstance3D:
 	return mi
 
 
+## The coast's own fine ground: a ribbon along the edge, from STRIP_IN
+## inland to STRIP_OUT out, on a 1 m grid (along the coast, and across it),
+## at the true ground's height (level to the edge, then plunging), in the
+## forest floor's material, with collision. In pieces of `stretch` metres.
+func _build_coast_ground() -> void:
+	var mat: Material = load(GROUND_MAT)
+	var x := barrier_from - 5.0
+	var end := barrier_to + 5.0
+	var k := 0
+	while x < end:
+		var x1 := minf(x + stretch, end)
+		var st := SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		var rows: Array = []
+		var cx := x
+		while true:
+			var e := Vector2(cx, Line.edge_z(cx))
+			var out := Vector2(Line.slope(cx), -1.0).normalized()
+			var row: Array = []
+			var o := -Line.STRIP_IN
+			while o <= Line.STRIP_OUT + 0.01:
+				var q := e + out * o
+				row.append(Vector3(q.x, Terrain.height(q.x, q.y), q.y))
+				o += 1.0
+			rows.append(row)
+			if cx >= x1:
+				break
+			cx = minf(cx + 1.0, x1)
+		var n: int = (rows[0] as Array).size()
+		var idx := 0
+		for r in rows:
+			for v: Vector3 in r:
+				st.add_vertex(v)
+		for i in rows.size() - 1:
+			for j in n - 1:
+				var a := i * n + j
+				var b := a + 1
+				var c := a + n
+				var d := c + 1
+				# Up-facing (as Godot winds front faces; the creek ground likewise).
+				for t in [a, b, c, b, d, c]:
+					st.add_index(t)
+		st.generate_normals()
+		var mesh := st.commit()
+		var body := StaticBody3D.new()
+		body.name = "CoastGround%d" % k
+		body.add_to_group("grass_surface", true)
+		var mi := MeshInstance3D.new()
+		mi.mesh = mesh
+		mi.material_override = mat
+		body.add_child(mi)
+		if not Engine.is_editor_hint():
+			var cs := CollisionShape3D.new()
+			cs.shape = mesh.create_trimesh_shape()
+			body.add_child(cs)
+		add_child(body)
+		x = x1
+		k += 1
+
+
 ## Walls just back from the edge, following it.
 func _barrier() -> StaticBody3D:
 	var body := StaticBody3D.new()
 	body.name = "EdgeBarrier"
 	var x := barrier_from
-	const SEG := 12.0
+	# Short pieces, so they follow the curves of the bays.
+	const SEG := 4.0
 	while x < barrier_to:
 		var xa := x
 		var xb := minf(x + SEG, barrier_to)
@@ -213,10 +276,15 @@ func _barrier() -> StaticBody3D:
 		var mid := (a + b) * 0.5
 		var cs := CollisionShape3D.new()
 		var box := BoxShape3D.new()
-		box.size = Vector3(a.distance_to(b) + 1.0, 40.0, 1.0)
-		cs.shape = box
+		# From below the sea up well above head height: the coarse ground
+		# already slopes down just inside the edge, so a shallow wall could
+		# be slid under.
 		var h := Terrain.height(mid.x, mid.y)
-		cs.transform = Transform3D(Basis(Vector3.UP, -atan2(b.y - a.y, b.x - a.x)), Vector3(mid.x, h + 15.0, mid.y))
+		var bottom := Line.SEA - 10.0
+		var top := h + 30.0
+		box.size = Vector3(a.distance_to(b) + 0.6, top - bottom, 1.0)
+		cs.shape = box
+		cs.transform = Transform3D(Basis(Vector3.UP, -atan2(b.y - a.y, b.x - a.x)), Vector3(mid.x, (top + bottom) * 0.5, mid.y))
 		body.add_child(cs)
 		x = xb
 	return body

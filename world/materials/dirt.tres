@@ -19,4 +19,5 @@ shader_parameter/macro = 0.5
 shader_parameter/normal_strength = 1.0
 shader_parameter/hollow_shade = 0.35
 shader_parameter/tint = Color(0.92, 0.8, 0.7, 1)
+shader_parameter/cliff_rock = 1.0
 shader_parameter/world_tint = Color(1, 1, 1, 1)
