@@ -21,10 +21,13 @@ const WATER_TOP := 0.8
 const WATER_END := 0.15
 ## How far below the water the bed is.
 const DEPTH := 0.5
+## The ground is cut this much below the bed (the laid creek bed covers the
+## gap; the terrain's 4 m grid can't follow the channel closely).
+const UNDERCUT := 0.5
 ## The channel: a flat bed out to BED_HALF from the centre line, its banks
 ## easing up to the ground by BANK_OUT.
-const BED_HALF := 2.5
-const BANK_OUT := 9.0
+const BED_HALF := 4.0
+const BANK_OUT := 12.0
 
 static var _cum: PackedFloat32Array
 
@@ -82,7 +85,7 @@ static func carve(x: float, z: float, h: float) -> float:
 	var d: float = n[0]
 	if d >= BANK_OUT:
 		return h
-	var bed := water(n[1]) - DEPTH
+	var bed := water(n[1]) - DEPTH - UNDERCUT
 	var k := smoothstep(BED_HALF, BANK_OUT, d)
 	return minf(h, lerpf(bed, h, k))
 
