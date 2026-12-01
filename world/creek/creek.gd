@@ -5,8 +5,8 @@ extends Node3D
 ## The creek east of the crash site: the user's forest creek bed (models/
 ## creek_bed.glb, its distant version creek_bed_far.glb) laid end to end
 ## down the channel world/east_terrain.gd cuts along world/creek/
-## creek_path.gd's line, and a ribbon of flowing water over it
-## (creek_water.gdshader).
+## creek_path.gd's line, and (with_water, off for now) a ribbon of flowing
+## water over it (creek_water.gdshader).
 ##
 ## Each copy of the bed is nudged, turned a little, resized and sometimes
 ## flipped end for end so the repeats don't show. They're gathered into
@@ -39,6 +39,8 @@ const MODEL_FLOOR := -0.08
 @export var far_range := 600.0
 ## The water ribbon's half-width: wide enough that its edges tuck under the
 ## banks.
+## The flowing water (off for now: just the bed).
+@export var with_water := false
 @export var water_half := 6.0
 @export var water_step := 2.0
 @export var seed := 4021
@@ -76,7 +78,8 @@ func _build() -> void:
 			stretch_node.add_child(_multimesh("Bed", near, xfs, centre, 0.0, near_range))
 		if far:
 			stretch_node.add_child(_multimesh("BedFar", far, xfs, centre, near_range, far_range))
-		stretch_node.add_child(_water(s0, s1))
+		if with_water:
+			stretch_node.add_child(_water(s0, s1))
 		s0 = s1
 		k += 1
 
