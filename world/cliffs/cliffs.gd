@@ -34,8 +34,10 @@ const HALF := Vector3(0.95, 0.8, 0.66)
 ## How far each tier steps down and out to sea below the one above.
 @export var tier_drop := 25.0
 @export var tier_out := 6.0
+## How far the top tier's highest crags stand above the ground at the edge.
+@export var top_lift := 1.5
 ## How far past the edge the top tier's face stands.
-@export var lip_out := 9.0
+@export var lip_out := 6.0
 ## Near the coast the fog thins (it ends at 90 m inland) so you can see down
 ## the cliffs and out to sea: fully by coast_fog_at metres from the edge,
 ## starting coast_fog_from metres back.
@@ -140,7 +142,8 @@ func _rock(x: float, t: int, rng: RandomNumberGenerator) -> Transform3D:
 	# The top tier's mossy top a little above the ground at the edge, its
 	# face lip_out metres out: the rocks bury the ground's own drop
 	# (world/cliffs/cliff_line.gd), and their tops are the lip you look over.
-	var y := top + 0.3 - HALF.y * sy - t * tier_drop + rng.randf_range(-1.5, 1.0)
+	# (The model's top is ragged: lifted so the crags stand at the lip.)
+	var y := top + top_lift - HALF.y * sy - t * tier_drop + rng.randf_range(-1.5, 1.0)
 	var reach := lip_out + t * tier_out + rng.randf_range(0.0, 3.0) - HALF.z * s
 	var c := Vector2(x, edge) + out * reach
 	return Transform3D(b, Vector3(c.x, y, c.y))
@@ -151,11 +154,19 @@ func _multimesh(n: String, mesh: Mesh, xfs: Array, from: float, to: float) -> Mu
 	mm.transform_format = MultiMesh.TRANSFORM_3D
 	mm.mesh = mesh
 	mm.instance_count = xfs.size()
+	# Placed at the group's middle, each one relative to it: Godot measures
+	# the drawing distances from the node, not from what it draws.
+	var mid := Vector3.ZERO
+	for xf: Transform3D in xfs:
+		mid += xf.origin
+	mid /= maxf(xfs.size(), 1)
 	for i in xfs.size():
-		mm.set_instance_transform(i, xfs[i])
+		var xf: Transform3D = xfs[i]
+		mm.set_instance_transform(i, Transform3D(xf.basis, xf.origin - mid))
 	var mi := MultiMeshInstance3D.new()
 	mi.name = n
 	mi.multimesh = mm
+	mi.position = mid
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	mi.visibility_range_begin = from
 	mi.visibility_range_end = to
