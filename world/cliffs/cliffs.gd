@@ -35,13 +35,13 @@ const HALF := Vector3(0.95, 0.8, 0.66)
 @export var tier_drop := 25.0
 @export var tier_out := 6.0
 ## How far the top tier's highest crags stand above the ground at the edge.
-@export var top_lift := 1.5
+@export var top_lift := -0.6
 ## How far past the edge the top tier's face stands.
-@export var lip_out := 6.0
+@export var lip_out := 3.0
 ## Near the coast the fog thins (it ends at 90 m inland) so you can see down
 ## the cliffs and out to sea: fully by coast_fog_at metres from the edge,
 ## starting coast_fog_from metres back.
-@export var coast_fog_end := 300.0
+@export var coast_fog_end := 450.0
 @export var coast_fog_begin := 50.0
 @export var coast_fog_from := 90.0
 @export var coast_fog_at := 25.0
@@ -52,7 +52,7 @@ const HALF := Vector3(0.95, 0.8, 0.66)
 @export var mid_range := 420.0
 @export var far_range := 1800.0
 ## The barrier: how far back from the edge, and from x to x.
-@export var barrier_back := 2.5
+@export var barrier_back := 0.8
 @export var barrier_from := 95.0
 @export var barrier_to := 925.0
 @export var seed := 9077

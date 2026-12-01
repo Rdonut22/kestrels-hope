@@ -16,7 +16,7 @@ const X1 := 1060.0
 ## How far down the sea is, below the crash site's flat ground.
 const SEA := -85.0
 ## The ground drops over this many metres past the edge.
-const DROP := 10.0
+const DROP := 2.5
 
 static var _wobble: FastNoiseLite
 static var _coves: FastNoiseLite
