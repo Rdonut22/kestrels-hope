@@ -58,23 +58,22 @@ static func slope(x: float) -> float:
 
 
 ## The coast's own fine ground (world/cliffs/cliffs.gd) runs from STRIP_IN
-## inland of the edge to STRIP_OUT past it, on a 1 m grid. Under it the
-## terrain's coarse 4 m mesh is dropped (by up to TERRAIN_DROP) so it can't
-## poke through: on its own, its cells start sloping down a few metres
-## before the edge.
+## inland of the edge to STRIP_OUT past it, on a 1 m grid: on its own, the
+## terrain's coarse 4 m mesh starts sloping down a few metres before the
+## edge. The coarse mesh sits just under it (TERRAIN_DROP, so the two don't
+## flicker), and the strip's inland edge tucks under the coarse mesh, so
+## you step up onto the strip and can't end up beneath it.
 const STRIP_IN := 7.0
 const STRIP_OUT := 4.0
-const TERRAIN_DROP := 2.5
+const TERRAIN_DROP := 0.15
+const STRIP_TUCK := 0.4
 
 
 ## How far the coarse terrain mesh sits below the true ground at (x, z).
 static func terrain_drop(x: float, z: float) -> float:
 	if x < 94.0:
 		return 0.0
-	var p := past(x, z)
-	if p < -STRIP_IN - 1.0:
-		return 0.0
-	return TERRAIN_DROP * smoothstep(-STRIP_IN - 1.0, -STRIP_IN + 1.5, p)
+	return TERRAIN_DROP * smoothstep(-STRIP_IN - 2.0, -STRIP_IN + 0.5, past(x, z))
 
 
 ## The ground at (x, z) falling away past the edge: `h` is the ground there

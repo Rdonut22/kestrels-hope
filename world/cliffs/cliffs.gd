@@ -223,7 +223,9 @@ func _build_coast_ground() -> void:
 			var o := -Line.STRIP_IN
 			while o <= Line.STRIP_OUT + 0.01:
 				var q := e + out * o
-				row.append(Vector3(q.x, Terrain.height(q.x, q.y), q.y))
+				# (The inland edge tucked under the coarse ground.)
+				var tuck := Line.STRIP_TUCK if o < -Line.STRIP_IN + 0.5 else 0.0
+				row.append(Vector3(q.x, Terrain.height(q.x, q.y) - tuck, q.y))
 				o += 1.0
 			rows.append(row)
 			if cx >= x1:
