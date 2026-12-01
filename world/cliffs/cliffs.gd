@@ -49,7 +49,7 @@ const HALF := Vector3(0.95, 0.8, 0.66)
 @export var stretch := 60.0
 ## Detail distances: detailed rock within near_range, middle to mid_range.
 @export var near_range := 45.0
-@export var mid_range := 150.0
+@export var mid_range := 420.0
 @export var far_range := 1800.0
 ## The barrier: how far back from the edge, and from x to x.
 @export var barrier_back := 2.5
@@ -73,11 +73,18 @@ func _ready() -> void:
 		var rocks: Array = []   # per tier: [Transform3D]
 		for t in tiers:
 			rocks.append([])
+		# Along the coast itself (steep stretches round the headlands get
+		# as many rocks as the rest), each tier offset from the one above,
+		# and filler rocks at odd heights between the tiers.
 		var rx := x + spacing * 0.5
 		while rx < x1:
 			for t in tiers:
-				(rocks[t] as Array).append(_rock(rx + rng.randf_range(-4.0, 4.0) + (spacing * 0.5 if t % 2 else 0.0), t, rng))
-			rx += spacing * rng.randf_range(0.85, 1.1)
+				(rocks[t] as Array).append(_rock(rx + rng.randf_range(-3.0, 3.0) + spacing * 0.45 * (t % 2), float(t) + rng.randf_range(-0.25, 0.25), rng))
+			if rng.randf() < 0.6:
+				var ft := rng.randf_range(0.5, tiers - 1.2)
+				(rocks[clampi(roundi(ft), 0, tiers - 1)] as Array).append(_rock(rx + rng.randf_range(-6.0, 6.0), ft, rng))
+			var sl := Line.slope(rx)
+			rx += spacing * rng.randf_range(0.8, 1.1) / sqrt(1.0 + sl * sl)
 		var node := Node3D.new()
 		node.name = "Coast%d" % int(x)
 		add_child(node)
@@ -129,22 +136,22 @@ func _coast_fog() -> void:
 
 ## One rock: tier `t` (0 at the top) at about x, its rough face out to sea
 ## square to the coast there (so across a bay you see the faces).
-func _rock(x: float, t: int, rng: RandomNumberGenerator) -> Transform3D:
+func _rock(x: float, t: float, rng: RandomNumberGenerator) -> Transform3D:
 	var edge := Line.edge_z(x)
 	# Out to sea, square to the coast: the coast's tangent turned a quarter.
-	var dz := (Line.edge_z(x + 2.0) - Line.edge_z(x - 2.0)) / 4.0
-	var out := Vector2(dz, -1.0).normalized()
+	var out := Vector2(Line.slope(x), -1.0).normalized()
 	var top := Terrain.height(x, edge + 1.5) if x >= 100.0 else 0.0
-	var s := rock_scale * rng.randf_range(0.88, 1.15)
-	var sy := s * rng.randf_range(0.95, 1.2)
-	var yaw := atan2(out.x, out.y) + rng.randf_range(-0.3, 0.3)
-	var b := Basis(Vector3.UP, yaw).scaled_local(Vector3(s, sy, s))
-	# The top tier's mossy top a little above the ground at the edge, its
-	# face lip_out metres out: the rocks bury the ground's own drop
+	var s := rock_scale * rng.randf_range(0.75, 1.3)
+	var sy := s * rng.randf_range(0.9, 1.3)
+	var yaw := atan2(out.x, out.y) + rng.randf_range(-0.45, 0.45)
+	# A little lean, so the rows don't line up.
+	var lean := Basis(Vector3.RIGHT, rng.randf_range(-0.12, 0.08)) * Basis(Vector3.BACK, rng.randf_range(-0.12, 0.12))
+	var b := (Basis(Vector3.UP, yaw) * lean).scaled_local(Vector3(s, sy, s))
+	# The top tier's ragged top lifted to stand at the lip, its face lip_out
+	# metres out: the rocks bury the ground's own drop
 	# (world/cliffs/cliff_line.gd), and their tops are the lip you look over.
-	# (The model's top is ragged: lifted so the crags stand at the lip.)
-	var y := top + top_lift - HALF.y * sy - t * tier_drop + rng.randf_range(-1.5, 1.0)
-	var reach := lip_out + t * tier_out + rng.randf_range(0.0, 3.0) - HALF.z * s
+	var y := top + top_lift - HALF.y * sy - t * tier_drop + rng.randf_range(-4.0, 3.0) * minf(t, 1.0)
+	var reach := lip_out + t * tier_out + rng.randf_range(0.0, 4.0) - HALF.z * s
 	var c := Vector2(x, edge) + out * reach
 	return Transform3D(b, Vector3(c.x, y, c.y))
 

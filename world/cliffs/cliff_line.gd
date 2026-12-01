@@ -45,8 +45,16 @@ static func edge_z(x: float) -> float:
 
 
 ## How far past the edge (x, z) is, towards the sea (negative: inland).
+## Measured square to the coast (roughly): on a slanting stretch the z gap
+## is shortened by the slant, so the drop lines up with the rocks there.
 static func past(x: float, z: float) -> float:
-	return edge_z(x) - z
+	var slope := (edge_z(x + 2.0) - edge_z(x - 2.0)) / 4.0
+	return (edge_z(x) - z) / sqrt(1.0 + slope * slope)
+
+
+## The coast's slant at x (dz/dx).
+static func slope(x: float) -> float:
+	return (edge_z(x + 2.0) - edge_z(x - 2.0)) / 4.0
 
 
 ## The ground at (x, z) falling away past the edge: `h` is the ground there
