@@ -21,13 +21,16 @@ const WATER_TOP := 0.8
 const WATER_END := 0.15
 ## How far below the water the bed is.
 const DEPTH := 0.5
-## The ground is cut this much below the bed (the laid creek bed covers the
-## gap; the terrain's 4 m grid can't follow the channel closely).
-const UNDERCUT := 0.5
 ## The channel: a flat bed out to BED_HALF from the centre line, its banks
 ## easing up to the ground by BANK_OUT.
-const BED_HALF := 4.0
-const BANK_OUT := 12.0
+const BED_HALF := 2.5
+const BANK_OUT := 11.0
+## The creek's own finer ground (world/creek/creek.gd) reaches STRIP_HALF
+## from the line; under it the terrain's coarse 4 m mesh is dropped by up to
+## TERRAIN_DROP (tapering to nothing at the strip's edge) so it can't poke
+## through.
+const STRIP_HALF := 13.0
+const TERRAIN_DROP := 1.1
 
 static var _cum: PackedFloat32Array
 
@@ -85,9 +88,18 @@ static func carve(x: float, z: float, h: float) -> float:
 	var d: float = n[0]
 	if d >= BANK_OUT:
 		return h
-	var bed := water(n[1]) - DEPTH - UNDERCUT
+	var bed := water(n[1]) - DEPTH
 	var k := smoothstep(BED_HALF, BANK_OUT, d)
 	return minf(h, lerpf(bed, h, k))
+
+
+## How far the coarse terrain mesh sits below the true ground at (x, z),
+## under the creek's own ground strip.
+static func terrain_drop(x: float, z: float) -> float:
+	if x < 180.0 or x > 275.0 or z < -240.0 or z > 185.0:
+		return 0.0
+	var d: float = nearest(x, z)[0]
+	return TERRAIN_DROP * (1.0 - smoothstep(BANK_OUT - 1.0, STRIP_HALF, d))
 
 
 ## True if (x, z) is within `margin` of the creek's banks (no trees there).

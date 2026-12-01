@@ -4204,7 +4204,7 @@ func _build_east_terrain(site: Node3D, ground_y: float) -> void:
 	var hts := PackedFloat32Array()
 	for j in rows:
 		for i in cols:
-			hts.append(T.call("height", X0 + i * STEP, Z0 + j * STEP))
+			hts.append(T.call("mesh_height", X0 + i * STEP, Z0 + j * STEP))
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	for j in rows:

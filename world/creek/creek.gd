@@ -8,6 +8,12 @@ extends Node3D
 ## creek_path.gd's line, and (with_water, off for now) a ribbon of flowing
 ## water over it (creek_water.gdshader).
 ##
+## Round the bed the creek has its own ground (a strip STRIP_HALF either
+## side of the line, on a 1 m grid, in the forest floor's material, with
+## collision): the terrain's 4 m mesh is too coarse for the channel, so it's
+## dropped out of sight underneath (world/east_terrain.gd mesh_height). The
+## strip leaves a gap down the middle where the bed lies.
+##
 ## Each copy of the bed is nudged, turned a little, resized and sometimes
 ## flipped end for end so the repeats don't show. They're gathered into
 ## stretches of about STRETCH metres, each drawn at once (a MultiMesh): the
@@ -21,16 +27,23 @@ const Path := preload("res://world/creek/creek_path.gd")
 const BED := "res://world/creek/models/creek_bed.glb"
 const BED_FAR := "res://world/creek/models/creek_bed_far.glb"
 const WATER_SHADER := preload("res://world/creek/creek_water.gdshader")
+const Terrain := preload("res://world/east_terrain.gd")
+const GROUND_MAT := "res://world/materials/ground.tres"
 
 ## The bed model's size (model units): across, along, and the height of its
 ## channel floor above its middle.
 const MODEL_WIDTH := 1.646
 const MODEL_LENGTH := 1.9
-const MODEL_FLOOR := -0.08
+const MODEL_FLOOR := -0.05
+const MODEL_RIM := 0.15
 
 ## How wide the laid bed is (metres), and how far apart the copies are
 ## along the creek (they overlap).
-@export var bed_width := 4.3
+@export var bed_width := 5.0
+## The ground strip leaves out this much either side of the line (the bed's
+## there), and its grid spacing.
+@export var gap_half := 2.1
+@export var ground_step := 1.0
 @export var spacing := 4.0
 ## Metres of creek per drawn stretch.
 @export var stretch := 40.0
@@ -78,6 +91,7 @@ func _build() -> void:
 			stretch_node.add_child(_multimesh("Bed", near, xfs, centre, 0.0, near_range))
 		if far:
 			stretch_node.add_child(_multimesh("BedFar", far, xfs, centre, near_range, far_range))
+		stretch_node.add_child(_ground(s0, s1, length))
 		if with_water:
 			stretch_node.add_child(_water(s0, s1))
 		s0 = s1
@@ -99,8 +113,78 @@ func _bed_transform(s: float, rng: RandomNumberGenerator) -> Transform3D:
 	var sl := spacing * 1.3 / MODEL_LENGTH * rng.randf_range(0.9, 1.1)
 	var sh := sw * rng.randf_range(0.8, 1.0)
 	var b := Basis(Vector3.UP, yaw).scaled_local(Vector3(sw, sh, sl))
-	var floor_y := Path.water(s) - Path.DEPTH
-	return Transform3D(b, Vector3(p.x, floor_y - MODEL_FLOOR * sh, p.y))
+	# Its mossy rims just above the ground at the gap's edge.
+	var edge := p + side * (bed_width * 0.5)
+	var rim_ground := Terrain.height(edge.x, edge.y)
+	return Transform3D(b, Vector3(p.x, rim_ground + 0.04 - MODEL_RIM * sh, p.y))
+
+
+## The creek's own ground from `s0` to `s1` metres downstream: the 1 m
+## world grid's squares whose middles are within STRIP_HALF of the line
+## (and nearest it in this stretch), but not in the bed's gap. Heights are
+## the true ground's (world/east_terrain.gd). With collision.
+func _ground(s0: float, s1: float, total: float) -> Node3D:
+	var lo := Vector2(INF, INF)
+	var hi := Vector2(-INF, -INF)
+	var s := s0
+	while true:
+		var p: Vector2 = Path.at(s)[0]
+		lo = lo.min(p)
+		hi = hi.max(p)
+		if s >= s1:
+			break
+		s = minf(s + 2.0, s1)
+	lo -= Vector2.ONE * (Path.STRIP_HALF + 1.0)
+	hi += Vector2.ONE * (Path.STRIP_HALF + 1.0)
+	var g := ground_step
+	var i0 := floori(lo.x / g)
+	var i1 := ceili(hi.x / g)
+	var j0 := floori(lo.y / g)
+	var j1 := ceili(hi.y / g)
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var index := {}
+	var count := 0
+	for j in range(j0, j1):
+		for i in range(i0, i1):
+			var c := Vector2((i + 0.5) * g, (j + 0.5) * g)
+			var n := Path.nearest(c.x, c.y)
+			var d: float = n[0]
+			var at_s: float = n[1]
+			if d > Path.STRIP_HALF or d < gap_half:
+				continue
+			# Each square belongs to the stretch it's nearest along.
+			if at_s < s0 or (at_s >= s1 and s1 < total):
+				continue
+			var corners := [Vector2i(i, j), Vector2i(i + 1, j), Vector2i(i + 1, j + 1), Vector2i(i, j + 1)]
+			var ids := []
+			for k: Vector2i in corners:
+				if not index.has(k):
+					index[k] = count
+					count += 1
+					var x: float = k.x * g
+					var z: float = k.y * g
+					st.add_vertex(Vector3(x, Terrain.height(x, z), z))
+				ids.append(index[k])
+			# Facing up: clockwise seen from above.
+			for t in [0, 1, 2, 0, 2, 3]:
+				st.add_index(ids[t])
+	var body := StaticBody3D.new()
+	body.name = "Ground"
+	body.add_to_group("grass_surface", true)
+	if count == 0:
+		return body
+	st.generate_normals()
+	var mesh := st.commit()
+	var mi := MeshInstance3D.new()
+	mi.name = "Mesh"
+	mi.mesh = mesh
+	mi.material_override = load(GROUND_MAT)
+	body.add_child(mi)
+	var cs := CollisionShape3D.new()
+	cs.shape = mesh.create_trimesh_shape()
+	body.add_child(cs)
+	return body
 
 
 func _multimesh(n: String, mesh: Mesh, xfs: Array[Transform3D], centre: Vector2, from: float, to: float) -> MultiMeshInstance3D:
