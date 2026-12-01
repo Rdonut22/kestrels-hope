@@ -113,10 +113,9 @@ func _bed_transform(s: float, rng: RandomNumberGenerator) -> Transform3D:
 	var sl := spacing * 1.3 / MODEL_LENGTH * rng.randf_range(0.9, 1.1)
 	var sh := sw * rng.randf_range(0.8, 1.0)
 	var b := Basis(Vector3.UP, yaw).scaled_local(Vector3(sw, sh, sl))
-	# Its mossy rims just above the ground at the gap's edge.
-	var edge := p + side * (bed_width * 0.5)
-	var rim_ground := Terrain.height(edge.x, edge.y)
-	return Transform3D(b, Vector3(p.x, rim_ground + 0.04 - MODEL_RIM * sh, p.y))
+	# On the channel floor, its rocks and moss standing just above it.
+	var floor_y := Path.water(s) - Path.DEPTH
+	return Transform3D(b, Vector3(p.x, floor_y + 0.06 - MODEL_FLOOR * sh, p.y))
 
 
 ## The creek's own ground from `s0` to `s1` metres downstream: the 1 m
@@ -193,7 +192,7 @@ func _ground(s0: float, s1: float, total: float) -> Node3D:
 func _strip_height(x: float, z: float) -> float:
 	var h := Terrain.height(x, z)
 	var d: float = Path.nearest(x, z)[0]
-	return h - 0.8 * (1.0 - smoothstep(gap_half - 1.0, gap_half + 0.3, d))
+	return h - 0.35 * (1.0 - smoothstep(gap_half - 0.6, gap_half + 0.2, d))
 
 
 func _multimesh(n: String, mesh: Mesh, xfs: Array[Transform3D], centre: Vector2, from: float, to: float) -> MultiMeshInstance3D:
