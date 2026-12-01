@@ -18,6 +18,10 @@ extends Node3D
 ## The rock model's rough face is its +Z; here it faces the sea (-Z).
 ## Built at runtime in _ready(); a saved scene holds only this node.
 
+## Build it in the editor too (off: opening the crash site in the editor
+## stays quick; it's always built in the game).
+@export var preview_in_editor := false
+
 const Line := preload("res://world/cliffs/cliff_line.gd")
 const Terrain := preload("res://world/east_terrain.gd")
 const ROCK_HI := "res://world/cliffs/models/cliff_rock_hi.glb"
@@ -65,6 +69,9 @@ var _fog := Vector2.ZERO   # the scene's own fog (begin, end)
 
 
 func _ready() -> void:
+	# In the editor it's only built when asked (it slows opening the scene).
+	if Engine.is_editor_hint() and not preview_in_editor:
+		return
 	var meshes := [_first_mesh(ROCK_HI), _first_mesh(ROCK), _first_mesh(ROCK_FAR)]
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed

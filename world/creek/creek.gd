@@ -23,6 +23,10 @@ extends Node3D
 ## height, GROUND_Y). The bed model's channel runs along its Z.
 ## Built at runtime in _ready(); a saved scene holds only this node.
 
+## Build it in the editor too (off: opening the crash site in the editor
+## stays quick; it's always built in the game).
+@export var preview_in_editor := false
+
 const Path := preload("res://world/creek/creek_path.gd")
 const BED := "res://world/creek/models/creek_bed.glb"
 const BED_FAR := "res://world/creek/models/creek_bed_far.glb"
@@ -63,6 +67,9 @@ var _built := false
 
 
 func _ready() -> void:
+	# In the editor it's only built when asked (it slows opening the scene).
+	if Engine.is_editor_hint() and not preview_in_editor:
+		return
 	_build()
 
 
