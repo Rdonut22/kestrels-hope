@@ -3617,7 +3617,7 @@ func _build_crash_site() -> void:
 	for b in [[Vector3(0, 5, -95), Vector3(200, 12, 2)], [Vector3(0, 5, 95), Vector3(200, 12, 2)],
 			[Vector3(-95, 5, 0), Vector3(2, 12, 200)],
 			[Vector3(95, 100, -172.5), Vector3(2, 300, 155)], [Vector3(95, 100, 157.5), Vector3(2, 300, 125)],
-			[Vector3(510, 100, -250), Vector3(832, 300, 2)], [Vector3(510, 100, 220), Vector3(832, 300, 2)],
+			[Vector3(510, 100, 220), Vector3(832, 300, 2)],
 			[Vector3(925, 100, -15), Vector3(2, 300, 472)]]:
 		var wall := StaticBody3D.new()
 		wall.position = b[0]
@@ -4099,6 +4099,12 @@ func _build_redwoods(site: Node3D, ground_y: float) -> Array:
 	creek.set_script(load("res://world/creek/creek.gd"))
 	creek.position.y = ground_y
 	_add(site, creek, "Creek")
+	# The sea cliffs and the ocean to the north, and the barrier along the
+	# edge (world/cliffs/cliffs.gd builds them when the scene loads).
+	var cliffs := Node3D.new()
+	cliffs.set_script(load("res://world/cliffs/cliffs.gd"))
+	cliffs.position.y = ground_y
+	_add(site, cliffs, "Cliffs")
 	_build_east_forest(site, meshes, rmats, ground_y)
 	_build_far_mountains(site, ground_y)
 	return trunks
@@ -4293,8 +4299,9 @@ func _build_east_forest(site: Node3D, meshes: Array, rmats: Array, ground_y: flo
 			# The greenhouse's clearing, and a gap from the trail to it.
 			if p.distance_to(GREENHOUSE_POS) < GREENHOUSE_CLEAR + foot * 0.5 or _greenhouse_sightline(p) < 5.0 + foot:
 				continue
-			# Out of the creek and off its banks (world/creek/creek_path.gd).
-			if CREEK.near(p.x, p.y, foot + 1.5):
+			# Out of the creek and off its banks (world/creek/creek_path.gd),
+			# and back from the cliff edge (world/cliffs/cliff_line.gd).
+			if CREEK.near(p.x, p.y, foot + 1.5) or CLIFF.past(p.x, p.y) > -(6.0 + foot):
 				continue
 			var cell := Vector2i(floori(p.x / 16.0), floori(p.y / 16.0))
 			var crowded := false
@@ -4482,6 +4489,8 @@ const EAST_GRASS_CENTRE := Vector2(510.0, -15.0)
 ## The creek east of the crash site (its channel is cut by world/east_terrain.gd;
 ## the bed and water are world/creek/creek.gd's).
 const CREEK := preload("res://world/creek/creek_path.gd")
+## The sea cliffs north of the east forest (world/cliffs/cliffs.gd).
+const CLIFF := preload("res://world/cliffs/cliff_line.gd")
 
 
 ## The winding trail through the east forest: its z at a given x.
@@ -4519,6 +4528,11 @@ func _grass_map_east(trunks: Array, glades: FastNoiseLite, village: Vector2) -> 
 			var trail := 1.0 - smoothstep(1.2, 3.0, absf(p.y - _trail_z(p.x)))
 			dens *= 1.0 - trail * 0.75
 			tall = lerpf(tall, 0.1, trail)
+			# None past the cliff edge; thinning just before it.
+			var to_edge: float = -CLIFF.past(p.x, p.y)
+			if to_edge < 0.5:
+				img.set_pixel(px, py, Color(0, 0, 0))
+				continue
 			# None in the creek; short and thin down its banks.
 			if CREEK.near(p.x, p.y, 2.0):
 				var cd: float = CREEK.nearest(p.x, p.y)[0]
