@@ -1,0 +1,170 @@
+@tool
+class_name CreekBed
+extends Node3D
+
+## The creek east of the crash site: the user's forest creek bed (models/
+## creek_bed.glb, its distant version creek_bed_far.glb) laid end to end
+## down the channel world/east_terrain.gd cuts along world/creek/
+## creek_path.gd's line, and a ribbon of flowing water over it
+## (creek_water.gdshader).
+##
+## Each copy of the bed is nudged, turned a little, resized and sometimes
+## flipped end for end so the repeats don't show. They're gathered into
+## stretches of about STRETCH metres, each drawn at once (a MultiMesh): the
+## detailed bed near the camera, the light one beyond NEAR_RANGE.
+##
+## Axes: the crash site's (its origin; this node sits at the site's ground
+## height, GROUND_Y). The bed model's channel runs along its Z.
+## Built at runtime in _ready(); a saved scene holds only this node.
+
+const Path := preload("res://world/creek/creek_path.gd")
+const BED := "res://world/creek/models/creek_bed.glb"
+const BED_FAR := "res://world/creek/models/creek_bed_far.glb"
+const WATER_SHADER := preload("res://world/creek/creek_water.gdshader")
+
+## The bed model's size (model units): across, along, and the height of its
+## channel floor above its middle.
+const MODEL_WIDTH := 1.646
+const MODEL_LENGTH := 1.9
+const MODEL_FLOOR := -0.08
+
+## How wide the laid bed is (metres), and how far apart the copies are
+## along the creek (they overlap).
+@export var bed_width := 4.3
+@export var spacing := 4.0
+## Metres of creek per drawn stretch.
+@export var stretch := 40.0
+## Within this distance of a stretch the detailed bed is drawn.
+@export var near_range := 70.0
+@export var far_range := 600.0
+## The water ribbon's half-width: wide enough that its edges tuck under the
+## banks.
+@export var water_half := 6.0
+@export var water_step := 2.0
+@export var seed := 4021
+
+var _built := false
+
+
+func _ready() -> void:
+	_build()
+
+
+func _build() -> void:
+	if _built:
+		return
+	_built = true
+	var near := _first_mesh(BED)
+	var far := _first_mesh(BED_FAR)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = seed
+	var length := Path.length()
+	var s0 := 0.0
+	var k := 0
+	while s0 < length:
+		var s1 := minf(s0 + stretch, length)
+		var xfs: Array[Transform3D] = []
+		var s := s0 + spacing * 0.5
+		while s < s1:
+			xfs.append(_bed_transform(s, rng))
+			s += spacing * rng.randf_range(0.85, 1.1)
+		var centre: Vector2 = Path.at((s0 + s1) * 0.5)[0]
+		var stretch_node := Node3D.new()
+		stretch_node.name = "Stretch%d" % k
+		add_child(stretch_node)
+		if near:
+			stretch_node.add_child(_multimesh("Bed", near, xfs, centre, 0.0, near_range))
+		if far:
+			stretch_node.add_child(_multimesh("BedFar", far, xfs, centre, near_range, far_range))
+		stretch_node.add_child(_water(s0, s1))
+		s0 = s1
+		k += 1
+
+
+## One copy of the bed, `s` metres downstream: on the channel floor, along
+## the creek, a little off true.
+func _bed_transform(s: float, rng: RandomNumberGenerator) -> Transform3D:
+	var here: Array = Path.at(s)
+	var p: Vector2 = here[0]
+	var dir: Vector2 = here[1]
+	var side := Vector2(-dir.y, dir.x)
+	p += side * rng.randf_range(-0.35, 0.35)
+	var yaw := atan2(dir.x, dir.y) + rng.randf_range(-0.14, 0.14)
+	if rng.randf() < 0.5:
+		yaw += PI
+	var sw := bed_width / MODEL_WIDTH * rng.randf_range(0.9, 1.1)
+	var sl := spacing * 1.3 / MODEL_LENGTH * rng.randf_range(0.9, 1.1)
+	var sh := sw * rng.randf_range(0.8, 1.0)
+	var b := Basis(Vector3.UP, yaw).scaled_local(Vector3(sw, sh, sl))
+	var floor_y := Path.water(s) - Path.DEPTH
+	return Transform3D(b, Vector3(p.x, floor_y - MODEL_FLOOR * sh, p.y))
+
+
+func _multimesh(n: String, mesh: Mesh, xfs: Array[Transform3D], centre: Vector2, from: float, to: float) -> MultiMeshInstance3D:
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.mesh = mesh
+	mm.instance_count = xfs.size()
+	for i in xfs.size():
+		mm.set_instance_transform(i, xfs[i])
+	var mi := MultiMeshInstance3D.new()
+	mi.name = n
+	mi.multimesh = mm
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mi.visibility_range_begin = from
+	mi.visibility_range_end = to
+	mi.visibility_range_begin_margin = 4.0 if from > 0.0 else 0.0
+	mi.visibility_range_end_margin = 4.0
+	mi.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_DISABLED
+	return mi
+
+
+## The water from `s0` to `s1` metres downstream: a ribbon at the water's
+## height, its UV.x across (0..1) and UV.y the distance downstream
+## (metres), which the shader flows along.
+func _water(s0: float, s1: float) -> MeshInstance3D:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var s := s0
+	var rows: Array = []
+	while true:
+		var here: Array = Path.at(s)
+		var p: Vector2 = here[0]
+		var dir: Vector2 = here[1]
+		var side := Vector2(-dir.y, dir.x) * water_half
+		var y := Path.water(s)
+		rows.append([Vector3(p.x - side.x, y, p.y - side.y), Vector3(p.x + side.x, y, p.y + side.y), s])
+		if s >= s1:
+			break
+		s = minf(s + water_step, s1)
+	for i in rows.size() - 1:
+		var a: Array = rows[i]
+		var b: Array = rows[i + 1]
+		var quad := [[a[0], Vector2(0, a[2])], [a[1], Vector2(1, a[2])], [b[1], Vector2(1, b[2])], [b[0], Vector2(0, b[2])]]
+		# Facing up (Godot's front faces wind clockwise seen from above).
+		for idx in [0, 2, 1, 0, 3, 2]:
+			st.set_uv(quad[idx][1])
+			st.set_normal(Vector3.UP)
+			st.add_vertex(quad[idx][0])
+	var mi := MeshInstance3D.new()
+	mi.name = "Water"
+	mi.mesh = st.commit()
+	var m := ShaderMaterial.new()
+	m.shader = WATER_SHADER
+	mi.material_override = m
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mi.visibility_range_end = far_range
+	return mi
+
+
+func _first_mesh(path: String) -> Mesh:
+	var scene := load(path) as PackedScene
+	if scene == null:
+		return null
+	var root := scene.instantiate()
+	var found: Mesh = null
+	for mi: MeshInstance3D in root.find_children("*", "MeshInstance3D", true, false):
+		found = mi.mesh
+		break
+	root.free()
+	return found

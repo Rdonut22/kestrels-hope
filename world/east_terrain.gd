@@ -6,8 +6,10 @@ extends RefCounted
 ## which grows grass on it. Flat up to the Great Ring's clearing, then gently
 ## rolling forest floor that rises towards the valley between the eastern
 ## mountains (around x = 930), its sides climbing into the foothills. The
-## ground is levelled under the ruined greenhouse deep in the forest.
+## ground is levelled under the ruined greenhouse deep in the forest, and
+## the creek's channel is cut through it (world/creek/creek_path.gd).
 
+const Creek := preload("res://world/creek/creek_path.gd")
 const RING := Vector2(132.0, -16.0)
 const VALLEY_X := 930.0
 const VALLEY_Z := -16.0
@@ -26,7 +28,8 @@ static func height(x: float, z: float) -> float:
 	if d < GREENHOUSE_BLEND:
 		var k := 1.0 - smoothstep(GREENHOUSE_FLAT, GREENHOUSE_BLEND, d)
 		return lerpf(_raw_height(x, z), _raw_height(GREENHOUSE.x, GREENHOUSE.y), k)
-	return _raw_height(x, z)
+	# The creek's channel (world/creek/creek_path.gd).
+	return Creek.carve(x, z, _raw_height(x, z))
 
 
 static func _raw_height(x: float, z: float) -> float:

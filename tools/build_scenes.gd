@@ -4093,6 +4093,12 @@ func _build_redwoods(site: Node3D, ground_y: float) -> Array:
 		_add(body, cs, "Shape")
 	print("redwoods: ", placed.size())
 	_build_east_terrain(site, ground_y)
+	# The creek in its channel (world/creek/creek.gd builds the bed and the
+	# water when the scene loads).
+	var creek := Node3D.new()
+	creek.set_script(load("res://world/creek/creek.gd"))
+	creek.position.y = ground_y
+	_add(site, creek, "Creek")
 	_build_east_forest(site, meshes, rmats, ground_y)
 	_build_far_mountains(site, ground_y)
 	return trunks
@@ -4287,6 +4293,9 @@ func _build_east_forest(site: Node3D, meshes: Array, rmats: Array, ground_y: flo
 			# The greenhouse's clearing, and a gap from the trail to it.
 			if p.distance_to(GREENHOUSE_POS) < GREENHOUSE_CLEAR + foot * 0.5 or _greenhouse_sightline(p) < 5.0 + foot:
 				continue
+			# Out of the creek and off its banks (world/creek/creek_path.gd).
+			if CREEK.near(p.x, p.y, foot + 1.5):
+				continue
 			var cell := Vector2i(floori(p.x / 16.0), floori(p.y / 16.0))
 			var crowded := false
 			for cx in range(cell.x - 1, cell.x + 2):
@@ -4470,6 +4479,11 @@ const EAST_GRASS_AREA := 1000.0
 const EAST_GRASS_CENTRE := Vector2(510.0, -15.0)
 
 
+## The creek east of the crash site (its channel is cut by world/east_terrain.gd;
+## the bed and water are world/creek/creek.gd's).
+const CREEK := preload("res://world/creek/creek_path.gd")
+
+
 ## The winding trail through the east forest: its z at a given x.
 static func _trail_z(x: float) -> float:
 	return -16.0 + 42.0 * sin(x * 0.0085) + 16.0 * sin(x * 0.023 + 1.0)
@@ -4505,6 +4519,12 @@ func _grass_map_east(trunks: Array, glades: FastNoiseLite, village: Vector2) -> 
 			var trail := 1.0 - smoothstep(1.2, 3.0, absf(p.y - _trail_z(p.x)))
 			dens *= 1.0 - trail * 0.75
 			tall = lerpf(tall, 0.1, trail)
+			# None in the creek; short and thin down its banks.
+			if CREEK.near(p.x, p.y, 2.0):
+				var cd: float = CREEK.nearest(p.x, p.y)[0]
+				var wet := 1.0 - smoothstep(CREEK.BED_HALF, CREEK.BANK_OUT + 2.0, cd)
+				dens *= 1.0 - wet
+				tall = lerpf(tall, 0.2, wet)
 			var climb := smoothstep(700.0, 925.0, p.x)
 			dens *= 1.0 - climb * 0.5
 			tall *= 1.0 - climb * 0.4
