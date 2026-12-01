@@ -29,6 +29,9 @@ uniform float hollow_shade : hint_range(0.0, 1.0) = 0.35;
 // a touch earthier than the forest floor).
 uniform vec3 tint : source_color = vec3(1.0);
 
+// How much near-vertical ground turns to bare rock (0: off).
+uniform float cliff_rock : hint_range(0.0, 1.0) = 1.0;
+
 // Set by day_night.gd.
 uniform vec3 world_tint : source_color = vec3(1.0);
 
@@ -122,6 +125,16 @@ void fragment() {
 	col = mix(col, col * vec3(1.06, 0.97, 0.9), smoothstep(0.6, 0.2, m2) * macro);
 	// Hollows darker.
 	col *= mix(1.0 - hollow_shade, 1.0, smoothstep(0.15, 0.7, h));
+
+	// Bare rock where the ground stands near-vertical (the sea cliffs' cut,
+	// world/cliffs/cliffs.gd): dark grey-brown stone, so it blends with the
+	// cliff rocks in front of it.
+	// (From the surface's true slope: the coarse ground mesh's normals are
+	// smoothed, so its cut faces would otherwise read as half flat.)
+	vec3 face = normalize(cross(dFdx(wpos), dFdy(wpos)));
+	float sheer = 1.0 - smoothstep(0.35, 0.6, abs(face.y));
+	vec3 stone = vec3(0.3, 0.28, 0.25) * (0.75 + 0.5 * h) * (0.85 + 0.3 * m1);
+	col = mix(col, stone, sheer * cliff_rock);
 
 	ALBEDO = col * tint * world_tint;
 	ROUGHNESS = mix(0.75, 1.0, r);

@@ -28,6 +28,7 @@ const BED := "res://world/creek/models/creek_bed.glb"
 const BED_FAR := "res://world/creek/models/creek_bed_far.glb"
 const WATER_SHADER := preload("res://world/creek/creek_water.gdshader")
 const Terrain := preload("res://world/east_terrain.gd")
+const Cliff := preload("res://world/cliffs/cliff_line.gd")
 const GROUND_MAT := "res://world/materials/ground.tres"
 
 ## The bed model's size (model units): across, along, and the height of its
@@ -81,7 +82,9 @@ func _build() -> void:
 		var xfs: Array[Transform3D] = []
 		var s := s0 + spacing * 0.5
 		while s < s1:
-			xfs.append(_bed_transform(s, rng))
+			var bp: Vector2 = Path.at(s)[0]
+			if Cliff.past(bp.x, bp.y) < -4.0:
+				xfs.append(_bed_transform(s, rng))
 			s += spacing * rng.randf_range(0.85, 1.1)
 		var centre: Vector2 = Path.at((s0 + s1) * 0.5)[0]
 		var stretch_node := Node3D.new()
@@ -152,6 +155,9 @@ func _ground(s0: float, s1: float, total: float) -> Node3D:
 			var d: float = n[0]
 			var at_s: float = n[1]
 			if d > Path.STRIP_HALF:
+				continue
+			# Not past the cliff edge (world/cliffs/cliff_line.gd).
+			if Cliff.past(c.x, c.y) > -1.0:
 				continue
 			# Each square belongs to the stretch it's nearest along.
 			if at_s < s0 or (at_s >= s1 and s1 < total):
