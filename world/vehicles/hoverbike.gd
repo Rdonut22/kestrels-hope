@@ -353,8 +353,8 @@ var _click: AudioStreamPlayer3D
 ## louder with speed, and a little louder again while accelerating.
 const SOUND_START := "res://audio/hoverbike/start.wav"
 const SOUND_RUNNING := "res://audio/hoverbike/running.wav"
-const START_DB := -10.0
-const IDLE_DB := -24.0           # stopped or slow
+const START_DB := -16.0
+const IDLE_DB := -30.0           # stopped or slow
 const SPEED_DB := 10.0           # extra at top speed (boost speed: a little more)
 const ACCEL_DB := 3.0            # extra while accelerating
 const RUN_FADE_IN_AT := 5.5      # seconds into the start-up the loop starts
@@ -363,7 +363,7 @@ const RUN_FADE_OUT := 0.5        # shutting down (the power-down sound takes ove
 ## Shutting down: the user's FF_FM_foley_mechanical_machine_power_down_full.wav,
 ## its first 3.6 s (the rest is silence).
 const SOUND_POWER_DOWN := "res://audio/hoverbike/power_down.wav"
-const POWER_DOWN_DB := -12.0
+const POWER_DOWN_DB := -18.0
 var _start_sound: AudioStreamPlayer3D
 var _run_sound: AudioStreamPlayer3D
 var _down_sound: AudioStreamPlayer3D
