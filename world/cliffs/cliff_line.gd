@@ -19,18 +19,29 @@ const SEA := -85.0
 const DROP := 10.0
 
 static var _wobble: FastNoiseLite
+static var _coves: FastNoiseLite
 
 
-## The edge's z at x: around z = -234, wandering in and out by up to ~14 m.
+## The edge's z at x: around z = -234, in broad bays and headlands (up to
+## ~45 m either way) with smaller coves between, so from the edge you look
+## across at the cliff faces. Where the creek reaches the coast (x about
+## 240) the land juts out a little, so its mouth is on a headland.
 static func edge_z(x: float) -> float:
 	if _wobble == null:
 		_wobble = FastNoiseLite.new()
 		_wobble.seed = 418
 		_wobble.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
-		_wobble.frequency = 0.008
+		_wobble.frequency = 0.007
 		_wobble.fractal_octaves = 2
+		_coves = FastNoiseLite.new()
+		_coves.seed = 902
+		_coves.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
+		_coves.frequency = 0.03
 	x = clampf(x, X0, X1)
-	return -234.0 + _wobble.get_noise_1d(x) * 14.0
+	var z := -234.0 + _wobble.get_noise_1d(x) * 45.0 + _coves.get_noise_1d(x) * 14.0
+	# The creek's mouth: keep the land up to the creek's end (z = -225).
+	var creek := 1.0 - smoothstep(10.0, 40.0, absf(x - 240.0))
+	return minf(z, lerpf(z, -232.0, creek))
 
 
 ## How far past the edge (x, z) is, towards the sea (negative: inland).

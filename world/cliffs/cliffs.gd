@@ -30,15 +30,24 @@ const HALF := Vector3(0.95, 0.8, 0.66)
 
 ## Each rock's size (model units to metres), and how far apart they sit.
 @export var rock_scale := 18.0
-@export var spacing := 23.0
+@export var spacing := 13.0
 ## How far each tier steps down and out to sea below the one above.
 @export var tier_drop := 25.0
 @export var tier_out := 6.0
+## How far past the edge the top tier's face stands.
+@export var lip_out := 9.0
+## Near the coast the fog thins (it ends at 90 m inland) so you can see down
+## the cliffs and out to sea: fully by coast_fog_at metres from the edge,
+## starting coast_fog_from metres back.
+@export var coast_fog_end := 300.0
+@export var coast_fog_begin := 50.0
+@export var coast_fog_from := 90.0
+@export var coast_fog_at := 25.0
 @export var tiers := 4
-@export var stretch := 120.0
+@export var stretch := 60.0
 ## Detail distances: detailed rock within near_range, middle to mid_range.
-@export var near_range := 60.0
-@export var mid_range := 160.0
+@export var near_range := 45.0
+@export var mid_range := 150.0
 @export var far_range := 1800.0
 ## The barrier: how far back from the edge, and from x to x.
 @export var barrier_back := 2.5
@@ -48,6 +57,8 @@ const HALF := Vector3(0.95, 0.8, 0.66)
 
 var _ocean_mat: ShaderMaterial
 var _t := 0.0
+var _env: Environment
+var _fog := Vector2.ZERO   # the scene's own fog (begin, end)
 
 
 func _ready() -> void:
@@ -84,6 +95,7 @@ func _ready() -> void:
 
 
 func _process(delta: float) -> void:
+	_coast_fog()
 	# The ocean's haze follows the time of day's fog colour.
 	_t += delta
 	if _t < 0.5 or _ocean_mat == null:
@@ -93,6 +105,24 @@ func _process(delta: float) -> void:
 	var env := w.environment if w else null
 	if env:
 		_ocean_mat.set_shader_parameter("haze", env.fog_light_color)
+
+
+## Thin the fog near the coast (and put it back inland).
+func _coast_fog() -> void:
+	if Engine.is_editor_hint():
+		return
+	var cam := get_viewport().get_camera_3d()
+	var w := get_world_3d()
+	if cam == null or w == null or w.environment == null:
+		return
+	if _env != w.environment:
+		_env = w.environment
+		_fog = Vector2(_env.fog_depth_begin, _env.fog_depth_end)
+	var p := cam.global_position
+	var to_edge: float = -Line.past(p.x, p.z) if p.x > 90.0 else 999.0
+	var k := 1.0 - smoothstep(coast_fog_at, coast_fog_from, to_edge)
+	_env.fog_depth_begin = lerpf(_fog.x, coast_fog_begin, k)
+	_env.fog_depth_end = lerpf(_fog.y, coast_fog_end, k)
 
 
 ## One rock: tier `t` (0 at the top) at about x, its rough face out to sea.
@@ -105,10 +135,11 @@ func _rock(x: float, t: int, rng: RandomNumberGenerator) -> Transform3D:
 	if rng.randf() < 0.25:
 		yaw += rng.randf_range(-0.5, 0.5)
 	var b := Basis(Vector3.UP, yaw).scaled_local(Vector3(s, sy, s))
-	# The top tier's mossy top a little above the ground at the edge; its
-	# face just past the edge.
+	# The top tier's mossy top a little above the ground at the edge, its
+	# face lip_out metres past it: the rocks bury the ground's own drop
+	# (world/cliffs/cliff_line.gd), and their tops are the lip you look over.
 	var y := top + 0.3 - HALF.y * sy - t * tier_drop + rng.randf_range(-1.5, 1.0)
-	var z := edge + HALF.z * s - 2.0 - t * tier_out - rng.randf_range(0.0, 3.0)
+	var z := edge - lip_out + HALF.z * s - t * tier_out - rng.randf_range(0.0, 3.0)
 	return Transform3D(b, Vector3(x, y, z))
 
 
@@ -117,11 +148,19 @@ func _multimesh(n: String, mesh: Mesh, xfs: Array, from: float, to: float) -> Mu
 	mm.transform_format = MultiMesh.TRANSFORM_3D
 	mm.mesh = mesh
 	mm.instance_count = xfs.size()
+	# Placed at the rocks' middle (so its drawing distances are measured
+	# from there), each rock relative to it.
+	var mid := Vector3.ZERO
+	for xf: Transform3D in xfs:
+		mid += xf.origin
+	mid /= maxf(xfs.size(), 1)
 	for i in xfs.size():
-		mm.set_instance_transform(i, xfs[i])
+		var xf: Transform3D = xfs[i]
+		mm.set_instance_transform(i, Transform3D(xf.basis, xf.origin - mid))
 	var mi := MultiMeshInstance3D.new()
 	mi.name = n
 	mi.multimesh = mm
+	mi.position = mid
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	mi.visibility_range_begin = from
 	mi.visibility_range_end = to
