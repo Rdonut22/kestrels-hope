@@ -24,12 +24,12 @@ const DEPTH := 0.5
 ## The channel: a flat bed out to BED_HALF from the centre line, its banks
 ## easing up to the ground by BANK_OUT.
 const BED_HALF := 2.5
-const BANK_OUT := 11.0
+const BANK_OUT := 7.5
 ## The creek's own finer ground (world/creek/creek.gd) reaches STRIP_HALF
 ## from the line; under it the terrain's coarse 4 m mesh is dropped by up to
 ## TERRAIN_DROP (tapering to nothing at the strip's edge) so it can't poke
 ## through.
-const STRIP_HALF := 13.0
+const STRIP_HALF := 10.0
 const TERRAIN_DROP := 1.1
 
 static var _cum: PackedFloat32Array
