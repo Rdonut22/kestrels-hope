@@ -40,8 +40,8 @@ const MODEL_RIM := 0.15
 ## How wide the laid bed is (metres), and how far apart the copies are
 ## along the creek (they overlap).
 @export var bed_width := 5.0
-## The ground strip leaves out this much either side of the line (the bed's
-## there), and its grid spacing.
+## Within this much of the line the strip dips out of sight under the bed;
+## and its grid spacing.
 @export var gap_half := 2.1
 @export var ground_step := 1.0
 @export var spacing := 4.0
@@ -121,8 +121,9 @@ func _bed_transform(s: float, rng: RandomNumberGenerator) -> Transform3D:
 
 ## The creek's own ground from `s0` to `s1` metres downstream: the 1 m
 ## world grid's squares whose middles are within STRIP_HALF of the line
-## (and nearest it in this stretch), but not in the bed's gap. Heights are
-## the true ground's (world/east_terrain.gd). With collision.
+## (and nearest it in this stretch). Heights are the true ground's
+## (world/east_terrain.gd), dipping out of sight under the bed. With
+## collision.
 func _ground(s0: float, s1: float, total: float) -> Node3D:
 	var lo := Vector2(INF, INF)
 	var hi := Vector2(-INF, -INF)
@@ -151,7 +152,7 @@ func _ground(s0: float, s1: float, total: float) -> Node3D:
 			var n := Path.nearest(c.x, c.y)
 			var d: float = n[0]
 			var at_s: float = n[1]
-			if d > Path.STRIP_HALF or d < gap_half:
+			if d > Path.STRIP_HALF:
 				continue
 			# Each square belongs to the stretch it's nearest along.
 			if at_s < s0 or (at_s >= s1 and s1 < total):
@@ -164,7 +165,7 @@ func _ground(s0: float, s1: float, total: float) -> Node3D:
 					count += 1
 					var x: float = k.x * g
 					var z: float = k.y * g
-					st.add_vertex(Vector3(x, Terrain.height(x, z), z))
+					st.add_vertex(Vector3(x, _strip_height(x, z), z))
 				ids.append(index[k])
 			# Facing up: clockwise seen from above.
 			for t in [0, 1, 2, 0, 2, 3]:
@@ -185,6 +186,14 @@ func _ground(s0: float, s1: float, total: float) -> Node3D:
 	cs.shape = mesh.create_trimesh_shape()
 	body.add_child(cs)
 	return body
+
+
+## The strip's height: the ground, dipping under the laid bed (within
+## gap_half of the line) so the bed's own floor shows.
+func _strip_height(x: float, z: float) -> float:
+	var h := Terrain.height(x, z)
+	var d: float = Path.nearest(x, z)[0]
+	return h - 0.8 * (1.0 - smoothstep(gap_half - 1.0, gap_half + 0.3, d))
 
 
 func _multimesh(n: String, mesh: Mesh, xfs: Array[Transform3D], centre: Vector2, from: float, to: float) -> MultiMeshInstance3D:
