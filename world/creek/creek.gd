@@ -200,19 +200,11 @@ func _multimesh(n: String, mesh: Mesh, xfs: Array[Transform3D], centre: Vector2,
 	mm.transform_format = MultiMesh.TRANSFORM_3D
 	mm.mesh = mesh
 	mm.instance_count = xfs.size()
-	# Placed at the rocks' middle (so its drawing distances are measured
-	# from there), each rock relative to it.
-	var mid := Vector3.ZERO
-	for xf: Transform3D in xfs:
-		mid += xf.origin
-	mid /= maxf(xfs.size(), 1)
 	for i in xfs.size():
-		var xf: Transform3D = xfs[i]
-		mm.set_instance_transform(i, Transform3D(xf.basis, xf.origin - mid))
+		mm.set_instance_transform(i, xfs[i])
 	var mi := MultiMeshInstance3D.new()
 	mi.name = n
 	mi.multimesh = mm
-	mi.position = mid
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	mi.visibility_range_begin = from
 	mi.visibility_range_end = to

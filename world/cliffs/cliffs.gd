@@ -125,22 +125,25 @@ func _coast_fog() -> void:
 	_env.fog_depth_end = lerpf(_fog.y, coast_fog_end, k)
 
 
-## One rock: tier `t` (0 at the top) at about x, its rough face out to sea.
+## One rock: tier `t` (0 at the top) at about x, its rough face out to sea
+## square to the coast there (so across a bay you see the faces).
 func _rock(x: float, t: int, rng: RandomNumberGenerator) -> Transform3D:
 	var edge := Line.edge_z(x)
+	# Out to sea, square to the coast: the coast's tangent turned a quarter.
+	var dz := (Line.edge_z(x + 2.0) - Line.edge_z(x - 2.0)) / 4.0
+	var out := Vector2(dz, -1.0).normalized()
 	var top := Terrain.height(x, edge + 1.5) if x >= 100.0 else 0.0
 	var s := rock_scale * rng.randf_range(0.88, 1.15)
 	var sy := s * rng.randf_range(0.95, 1.2)
-	var yaw := PI + rng.randf_range(-0.3, 0.3)
-	if rng.randf() < 0.25:
-		yaw += rng.randf_range(-0.5, 0.5)
+	var yaw := atan2(out.x, out.y) + rng.randf_range(-0.3, 0.3)
 	var b := Basis(Vector3.UP, yaw).scaled_local(Vector3(s, sy, s))
 	# The top tier's mossy top a little above the ground at the edge, its
-	# face lip_out metres past it: the rocks bury the ground's own drop
+	# face lip_out metres out: the rocks bury the ground's own drop
 	# (world/cliffs/cliff_line.gd), and their tops are the lip you look over.
 	var y := top + 0.3 - HALF.y * sy - t * tier_drop + rng.randf_range(-1.5, 1.0)
-	var z := edge - lip_out + HALF.z * s - t * tier_out - rng.randf_range(0.0, 3.0)
-	return Transform3D(b, Vector3(x, y, z))
+	var reach := lip_out + t * tier_out + rng.randf_range(0.0, 3.0) - HALF.z * s
+	var c := Vector2(x, edge) + out * reach
+	return Transform3D(b, Vector3(c.x, y, c.y))
 
 
 func _multimesh(n: String, mesh: Mesh, xfs: Array, from: float, to: float) -> MultiMeshInstance3D:
@@ -148,19 +151,11 @@ func _multimesh(n: String, mesh: Mesh, xfs: Array, from: float, to: float) -> Mu
 	mm.transform_format = MultiMesh.TRANSFORM_3D
 	mm.mesh = mesh
 	mm.instance_count = xfs.size()
-	# Placed at the rocks' middle (so its drawing distances are measured
-	# from there), each rock relative to it.
-	var mid := Vector3.ZERO
-	for xf: Transform3D in xfs:
-		mid += xf.origin
-	mid /= maxf(xfs.size(), 1)
 	for i in xfs.size():
-		var xf: Transform3D = xfs[i]
-		mm.set_instance_transform(i, Transform3D(xf.basis, xf.origin - mid))
+		mm.set_instance_transform(i, xfs[i])
 	var mi := MultiMeshInstance3D.new()
 	mi.name = n
 	mi.multimesh = mm
-	mi.position = mid
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	mi.visibility_range_begin = from
 	mi.visibility_range_end = to
