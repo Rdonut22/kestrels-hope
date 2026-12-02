@@ -4517,7 +4517,49 @@ func _build_greenhouse(site: Node3D, ground_y: float) -> void:
 	var cs := CollisionShape3D.new()
 	cs.shape = shape
 	_add(body, cs, "Shape")
+	_greenhouse_battery(ruins, xf * mesh_aabb.get_center(), floor_y)
 	print("greenhouse at ", xf.origin, ", ", mesh_aabb.size * GREENHOUSE_SCALE, " m")
+
+
+## The greenhouse's inner dome, above its floor (measured from its collision).
+const GREENHOUSE_CEILING := 33.5
+## The battery tower in the middle: how much wider than the Great Ring's,
+## how far it's sunk below the floor, and the gap left under the dome.
+const BATTERY_WIDEN := 1.7
+const BATTERY_SINK := 3.0
+const BATTERY_GAP := 1.2
+
+
+## A massive battery tower (the Great Ring's kit tower, building5.res, in its
+## blue scheme) coming up through the middle of the greenhouse floor to just
+## under the dome. Solid.
+func _greenhouse_battery(parent: Node, centre: Vector3, floor_y: float) -> void:
+	var mesh := load("res://world/models/building5.res") as Mesh
+	var mat := load("res://world/models/tower_blue.tres") as Material
+	if mesh == null:
+		return
+	var box := mesh.get_aabb()
+	var bottom := floor_y - BATTERY_SINK
+	var top := floor_y + GREENHOUSE_CEILING - BATTERY_GAP
+	var sy := (top - bottom) / box.size.y
+	var sxz := sy * BATTERY_WIDEN
+	var basis := Basis(Vector3.UP, GREENHOUSE_YAW).scaled(Vector3(sxz, sy, sxz))
+	var origin := Vector3(centre.x, bottom - box.position.y * sy, centre.z)
+	var mi := MeshInstance3D.new()
+	mi.mesh = mesh
+	mi.material_override = mat
+	mi.transform = Transform3D(basis, origin)
+	_add(parent, mi, "GreenhouseBattery")
+	var body := StaticBody3D.new()
+	body.transform = Transform3D(Basis(Vector3.UP, GREENHOUSE_YAW), origin)
+	_add(parent, body, "GreenhouseBatteryBody")
+	var cs := CollisionShape3D.new()
+	var shape := BoxShape3D.new()
+	shape.size = Vector3(box.size.x * sxz, box.size.y * sy, box.size.z * sxz) * Vector3(0.92, 1.0, 0.92)
+	cs.shape = shape
+	cs.position = (box.get_center()) * Vector3(sxz, sy, sxz)
+	_add(body, cs, "Shape")
+	print("greenhouse battery: ", snappedf(box.size.x * sxz, 0.1), " m wide, from ", snappedf(bottom, 0.1), " to ", snappedf(top, 0.1))
 
 
 ## Detail distances for the east forest's trees (tune these for speed).
