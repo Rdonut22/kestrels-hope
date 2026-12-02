@@ -3,9 +3,10 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://cu8wbbau1t4kf"
-path="res://.godot/imported/droid_Droid_normal.png-6947eb0826dd9bca6069323d74fb71b3.ctex"
+path.s3tc="res://.godot/imported/droid_Droid_normal.png-6947eb0826dd9bca6069323d74fb71b3.s3tc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "ed4af9936a98ceebe25d00c4438c6142"
@@ -14,7 +15,7 @@ generator_parameters={
 [deps]
 
 source_file="res://characters/droid/droid_Droid_normal.png"
-dest_files=["res://.godot/imported/droid_Droid_normal.png-6947eb0826dd9bca6069323d74fb71b3.ctex"]
+dest_files=["res://.godot/imported/droid_Droid_normal.png-6947eb0826dd9bca6069323d74fb71b3.s3tc.ctex"]
 
 [params]
 
