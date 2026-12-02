@@ -91,9 +91,15 @@ enum Quality { LOW, MEDIUM, HIGH, ULTRA }
 @export_group("Wind")
 ## Direction the clouds drift towards (x = east, y = south).
 @export var wind_direction := Vector2(1.0, 0.3)
-@export_range(0.0, 400.0, 1.0, "suffix:km/h") var wind_speed := 40.0
+@export_range(0.0, 600.0, 1.0, "suffix:km/h") var wind_speed := 250.0
 ## Speeds the drift up (or freezes it at 0) without changing the wind.
 @export_range(0.0, 50.0) var time_scale := 1.0
+## Let the wind follow the time of day (world/day_night.gd's hour): calm
+## mornings, breezier afternoons, the direction slowly turning, and the odd
+## hour when they slow right down. wind_speed and wind_direction are then
+## the day's average speed and its prevailing direction. Changes ease in
+## over a minute or so, so skipping hours or sleeping never jerks the sky.
+@export var wind_follows_day := true
 
 @export_group("Quality")
 @export var quality := Quality.MEDIUM:
@@ -139,6 +145,10 @@ var _full_redraw := 0
 var _row := 0
 var _row_accum := 0.0
 var _wind := Vector2.ZERO
+var _bake_wind := Vector2.ZERO   # the wind the panorama being drawn is drawn at
+var _vp_wind := [Vector2.ZERO, Vector2.ZERO]   # ...and each panorama's, once drawn
+var _day_speed := -1.0     # the wind's share of wind_speed, eased (-1: not yet set)
+var _day_turn := 0.0       # radians off the prevailing direction, eased
 var _wind_dir := Vector2.RIGHT
 var _time := 0.0
 var _weather: ImageTexture
@@ -232,6 +242,16 @@ func _find_sky() -> void:
 		_sky_dirty = true
 
 
+## Tells the sky how far the clouds have drifted since each panorama was
+## drawn, so it slides them along between redraws (world/sky_common.gdshaderinc).
+func _slide() -> void:
+	if not _sky:
+		return
+	_sky.set_shader_parameter("cloud_shift", (_vp_wind[_front] as Vector2) - _wind)
+	_sky.set_shader_parameter("cloud_shift_prev", (_vp_wind[1 - _front] as Vector2) - _wind)
+	_sky.set_shader_parameter("cloud_layer_km", cloud_height + cloud_thickness * 0.5)
+
+
 func _show_front() -> void:
 	if not _sky:
 		return
@@ -267,9 +287,21 @@ func _process(delta: float) -> void:
 		return
 
 	_time += delta * time_scale
-	_wind_dir = wind_direction.normalized() if wind_direction.length() > 0.001 else Vector2.RIGHT
+	var speed := wind_speed
+	var base_dir := wind_direction.normalized() if wind_direction.length() > 0.001 else Vector2.RIGHT
+	if wind_follows_day:
+		var day := get_tree().get_first_node_in_group("day_night")
+		if day:
+			var aim := _day_wind(float(day.get("hour")))
+			var k := clampf(delta / 40.0, 0.0, 1.0)
+			_day_speed = lerpf(_day_speed, aim.x, k) if _day_speed >= 0.0 else aim.x
+			_day_turn = lerp_angle(_day_turn, aim.y, k)
+			speed = wind_speed * _day_speed
+			base_dir = base_dir.rotated(_day_turn)
+	_wind_dir = base_dir
 	# Shader adds the offset to positions, so subtract to drift downwind.
-	_wind -= _wind_dir * wind_speed / 3600.0 * delta * time_scale
+	_wind -= _wind_dir * speed / 3600.0 * delta * time_scale
+	_slide()
 
 	# A big jump in time of day (sleeping, skipping hours): redraw at once.
 	var sun := _sky_sun()
@@ -280,6 +312,8 @@ func _process(delta: float) -> void:
 	if _full_redraw > 0:
 		# First frame, and after big changes: both panoramas, whole, at once.
 		_full_redraw = 0
+		_bake_wind = _wind
+		_vp_wind = [_wind, _wind]
 		_push_params()
 		for i in 2:
 			_vps[i].render_target_clear_mode = SubViewport.CLEAR_MODE_ONCE
@@ -301,6 +335,9 @@ func _process(delta: float) -> void:
 		_filling = true
 		_row = 0
 		_row_accum = 0.0
+		# The whole panorama is drawn at this moment's wind (it's then slid
+		# along with the wind until the next one: see _slide).
+		_bake_wind = _wind
 		_last_sun = sun
 	_vps[back].render_target_clear_mode = SubViewport.CLEAR_MODE_NEVER
 	var q: Array = QUALITY_TABLE[quality]
@@ -317,6 +354,7 @@ func _process(delta: float) -> void:
 	if _row >= size.y:
 		# Finished: show it, fading over from the old one.
 		_filling = false
+		_vp_wind[back] = _bake_wind
 		_front = back
 		_blend = 0.0
 		_show_front()
@@ -365,7 +403,7 @@ func _push_params() -> void:
 	if sun_direction_override.length() > 0.001:
 		m.set_shader_parameter("sun_dir", sun_direction_override.normalized())
 	m.set_shader_parameter("time_s", _time)
-	m.set_shader_parameter("wind", _wind)
+	m.set_shader_parameter("wind", _bake_wind)
 	m.set_shader_parameter("wind_dir_n", _wind_dir)
 	m.set_shader_parameter("anvil_chance", anvil_chance)
 	m.set_shader_parameter("coverage", coverage)
@@ -399,3 +437,22 @@ func _push_params() -> void:
 	m.set_shader_parameter("weather_noise", _weather)
 	m.set_shader_parameter("shape_noise", _shape)
 	m.set_shader_parameter("detail_noise", _detail)
+
+
+## The wind at a time of day: (share of wind_speed, turn off the prevailing
+## direction in radians). Calmer before dawn and in the morning (about half),
+## picking up through the day to a breezy mid-afternoon (about one and a
+## half), settling in the evening; a slow wobble on top, now and then
+## dipping for an hour or so. The direction
+## swings up to about 40 degrees either way over the day.
+func _day_wind(hour: float) -> Vector2:
+	var h := fposmod(hour, 24.0)
+	# The daily curve: low at 6, high at 15.
+	var curve := 1.0 + 0.7 * cos((h - 15.0) / 24.0 * TAU)
+	curve = lerpf(0.45, 1.6, clampf((curve - 0.3) / 1.4, 0.0, 1.0))
+	# Slow, uneven wobble (periods of hours), and the odd lull.
+	var wobble := 1.0 + 0.2 * sin(h * 1.7 + 1.3) + 0.12 * sin(h * 4.1 + 0.4)
+	var lull := smoothstep(0.75, 0.95, sin(h * 0.9 + 2.0) * 0.5 + sin(h * 2.3) * 0.5)
+	var share := maxf(curve * wobble * (1.0 - 0.6 * lull), 0.15)
+	var turn := deg_to_rad(28.0 * sin(h / 24.0 * TAU + 0.7) + 12.0 * sin(h * 0.8))
+	return Vector2(share, turn)

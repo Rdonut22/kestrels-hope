@@ -71,18 +71,38 @@ uniform float cloud_blend = 1.0;
 uniform float clouds_on = 0.0;
 uniform float cloud_pixelate = 1.0;
 
+// How far the wind has carried the clouds (km, x east / y south) since each
+// panorama was drawn, and the cloud layer's height (km): between redraws the
+// panoramas are slid along with the wind, so the clouds glide rather than
+// jump (world/clouds/sky_clouds.gd).
+uniform vec2 cloud_shift = vec2(0.0);
+uniform vec2 cloud_shift_prev = vec2(0.0);
+uniform float cloud_layer_km = 2.5;
+
+// Where in a panorama to look for the cloud now at (az, el), given how far
+// the clouds have drifted since it was drawn.
+vec2 cloud_uv(float az, float el, vec2 shift, vec2 size) {
+	if (dot(shift, shift) > 1e-8 && el > 0.02) {
+		// The spot on the cloud layer in that direction, then where it was.
+		float r = cloud_layer_km / tan(el);
+		vec2 p = vec2(sin(az), -cos(az)) * r - shift;
+		az = atan(p.x, -p.y);
+		el = atan(cloud_layer_km, length(p));
+	}
+	float v = (1.5707963 - el) / (1.5707963 + 0.03);
+	v = clamp(v, 0.5 / size.y, 1.0 - 0.5 / size.y);
+	return vec2(az / 6.2831853 + 0.5, v);
+}
+
 // Cumulus at a direction (azimuth atan(x, -z), elevation), or 0 if none.
 vec4 sky_clouds(float az, float el) {
 	if (clouds_on < 0.5 || el < -0.03) {
 		return vec4(0.0);
 	}
 	vec2 size = vec2(textureSize(cloud_tex, 0));
-	float v = (1.5707963 - el) / (1.5707963 + 0.03);
-	v = clamp(v, 0.5 / size.y, 1.0 - 0.5 / size.y);
-	vec2 uv = vec2(az / 6.2831853 + 0.5, v);
-	vec4 c = textureLod(cloud_tex, uv, 0.0);
+	vec4 c = textureLod(cloud_tex, cloud_uv(az, el, cloud_shift, size), 0.0);
 	if (cloud_blend < 1.0) {
-		c = mix(textureLod(cloud_tex_prev, uv, 0.0), c, cloud_blend);
+		c = mix(textureLod(cloud_tex_prev, cloud_uv(az, el, cloud_shift_prev, size), 0.0), c, cloud_blend);
 	}
 	return vec4(c.rgb * 2.0, c.a);
 }
