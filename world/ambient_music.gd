@@ -1,56 +1,57 @@
 extends Node
 
-## Acoustic music cues at the crash site (autoload AmbientMusic). Never in
-## space or the menus: only in a scene with OutdoorMusic (crash_site.tscn),
-## and only once Gana has first stepped out of the wreck.
+## Music at the crash site (autoload AmbientMusic), from the user's track:
+## two sections of it, one for the crash site and one for everywhere beyond.
+## Never in space or the menus: only in a scene with OutdoorMusic
+## (crash_site.tscn), and only once Gana has first stepped out of the wreck.
 ##
-## The music is one long acoustic mix. Each cue plays a random stretch of
-## it, from the part of the mix that belongs to the area Gana is in, so
-## areas keep their own feel without ever repeating exactly. A cue fades
-## in, plays CUE_SECS, fades out, then the site is quiet (wind only) for
-## QUIET_SECS. Walking into another area during a cue crossfades to a new
-## stretch for that area; walking into one during the quiet starts a cue
-## a little early. Inside the wreck it plays faintly.
+## It comes and goes: mostly quiet (wind only), now and then a stretch of
+## about a minute fading in and out, and once in a while a shorter, fuller
+## swell. Each cue starts somewhere new in its area's section, so it never
+## plays the same way twice. Crossing the crash site's perimeter during a cue
+## crossfades to the other section; inside the wreck it plays faintly.
 
-## Off for now (the user's call): set true to bring the music back.
-const ENABLED := false
+const ENABLED := true
 
-const STREAM := "res://audio/music/acoustic_chill.mp3"
-## Which slice of the mix (0..1) each area draws from.
+## Each area's section of the track (cut from the user's file).
 const AREAS := {
-	"wreck": Vector2(0.0, 0.25),
-	"clearing": Vector2(0.25, 0.5),
-	"ruins": Vector2(0.5, 0.75),
-	"forest": Vector2(0.75, 1.0),
+	"crash": "res://audio/music/crash_site.ogg",    # 6:40-9:30
+	"wilds": "res://audio/music/wilds.ogg",         # 18:15-21:40
 }
-const CUE_SECS := Vector2(90.0, 180.0)
-const QUIET_SECS := Vector2(60.0, 150.0)
-const OUTSIDE_DB := -13.0
-const INSIDE_DB := -24.0
-const FADE_IN := 6.0
-const FADE_OUT := 8.0
+## The crash site's perimeter: its walled square round the ship (tools/
+## build_scenes.gd's boundary walls, x and z within 95 m of the middle).
+const PERIMETER := 95.0
 
-var _stream: AudioStream
+## A stretch: about a minute. A swell: shorter and fuller.
+const STRETCH_SECS := Vector2(50.0, 75.0)
+const SWELL_SECS := Vector2(20.0, 35.0)
+const SWELL_CHANCE := 0.3
+## Quiet between cues: long.
+const QUIET_SECS := Vector2(120.0, 300.0)
+## The first cue, soon after Gana first steps outside.
+const FIRST_AFTER := 12.0
+const OUTSIDE_DB := -14.0
+const SWELL_DB := -9.0
+const INSIDE_DB := -26.0
+const FADE_IN := 10.0
+const FADE_OUT := 12.0
+const SWELL_FADE_IN := 6.0
+const SWELL_FADE_OUT := 9.0
+
+var _streams := {}
 var _cue: AudioStreamPlayer
 var _cue_area := ""
 var _cue_end := 0.0
 var _cue_start := 0.0
+var _cue_swell := false
 var _quiet_until := 0.0
 var _rng := RandomNumberGenerator.new()
-
-
-func _ready() -> void:
-	_rng.randomize()
-	# The first cue comes soon after Gana first steps outside.
-	_quiet_until = 0.0
-
-
 ## Game time (stops while paused, like the music).
 var _clock := 0.0
 
 
-func _now() -> float:
-	return _clock
+func _ready() -> void:
+	_rng.randomize()
 
 
 func _site() -> Node:
@@ -58,22 +59,12 @@ func _site() -> Node:
 	return scene if scene and scene.has_node("OutdoorMusic") and scene.has_node("Player") else null
 
 
-## Which area Gana is in: the wreck, the clearing round it, the ruins, or
-## the forest beyond.
-func _area(site: Node) -> String:
-	var om := site.get_node("OutdoorMusic")
-	if not om.is_outside():
+## Inside the wreck, inside the crash site's perimeter, or out beyond it.
+func _where(site: Node) -> String:
+	if not site.get_node("OutdoorMusic").is_outside():
 		return "wreck"
 	var p: Vector3 = (site.get_node("Player") as Node3D).global_position
-	var ship := site.get_node("Ship") as Node3D
-	if Vector2(p.x - ship.global_position.x, p.z - ship.global_position.z).length() < 40.0:
-		return "clearing"
-	var ruins := site.get_node_or_null("CrashSite/Ruins") as Node3D
-	if ruins:
-		for r in ruins.get_children():
-			if r is Node3D and Vector2(p.x - r.global_position.x, p.z - r.global_position.z).length() < 35.0:
-				return "ruins"
-	return "forest"
+	return "crash" if absf(p.x) < PERIMETER and absf(p.z) < PERIMETER else "wilds"
 
 
 func _process(delta: float) -> void:
@@ -82,48 +73,57 @@ func _process(delta: float) -> void:
 	if not ENABLED or site == null or not site.get_node("OutdoorMusic").get("_started"):
 		if _cue:
 			_fade_out()
+		_quiet_until = 0.0
 		return
-	var t := _now()
-	var area := _area(site)
-	var target := INSIDE_DB if area == "wreck" else OUTSIDE_DB
+	var where := _where(site)
+	var area := "crash" if where == "wreck" else where
+	var level := INSIDE_DB if where == "wreck" else (SWELL_DB if _cue_swell else OUTSIDE_DB)
 	if _cue:
-		if t > _cue_end:
+		if _clock > _cue_end:
 			_fade_out()
-			_quiet_until = t + _rng.randf_range(QUIET_SECS.x, QUIET_SECS.y)
-		elif area != _cue_area and (area == "wreck") != (_cue_area == "wreck") and t - _cue_start > 25.0:
-			# In or out of the wreck: just follow the volume, same music.
-			_cue_area = area
-			_ramp(_cue, target, 3.0)
-		elif area != _cue_area and t - _cue_start > 25.0:
-			_start(area, target)
+			_quiet_until = _clock + _rng.randf_range(QUIET_SECS.x, QUIET_SECS.y)
+		elif area != _cue_area and _clock - _cue_start > 15.0:
+			# Crossed the perimeter: the other area's music, carried on.
+			var left := _cue_end - _clock
+			_start(area, _cue_swell)
+			_cue_end = _clock + maxf(left, 20.0)
+		else:
+			# In and out of the wreck: just the volume.
+			_ramp(_cue, level, 3.0)
 		return
 	if _quiet_until == 0.0:
-		_quiet_until = t + 8.0
-	if t > _quiet_until:
-		_start(area, target)
+		_quiet_until = _clock + FIRST_AFTER
+	if _clock > _quiet_until:
+		_start(area, _rng.randf() < SWELL_CHANCE)
 
 
-func _start(area: String, target_db: float) -> void:
-	if _stream == null:
-		_stream = load(STREAM)
-		if "loop" in _stream:
-			_stream.set("loop", false)
+func _start(area: String, swell: bool) -> void:
+	var stream: AudioStream = _streams.get(area)
+	if stream == null:
+		stream = load(AREAS[area])
+		if stream == null:
+			return
+		if "loop" in stream:
+			stream.set("loop", false)
+		_streams[area] = stream
 	if _cue:
 		_fade_out()
+	var secs := _rng.randf_range(SWELL_SECS.x, SWELL_SECS.y) if swell else _rng.randf_range(STRETCH_SECS.x, STRETCH_SECS.y)
 	var p := AudioStreamPlayer.new()
-	p.stream = _stream
+	p.stream = stream
 	p.volume_db = -60.0
 	add_child(p)
-	var slice: Vector2 = AREAS[area]
-	var length := _stream.get_length()
-	var span := CUE_SECS.y + FADE_OUT + 5.0
-	var from := lerpf(slice.x, slice.y, _rng.randf()) * length
-	p.play(clampf(from, 0.0, maxf(length - span, 0.0)))
-	_ramp(p, target_db, FADE_IN)
+	var length := stream.get_length()
+	var room := maxf(length - secs - FADE_OUT - 2.0, 0.0)
+	p.play(_rng.randf() * room)
+	var where := _where(_site())
+	var level := INSIDE_DB if where == "wreck" else (SWELL_DB if swell else OUTSIDE_DB)
+	_ramp(p, level, SWELL_FADE_IN if swell else FADE_IN)
 	_cue = p
 	_cue_area = area
-	_cue_start = _now()
-	_cue_end = _cue_start + _rng.randf_range(CUE_SECS.x, CUE_SECS.y)
+	_cue_swell = swell
+	_cue_start = _clock
+	_cue_end = _clock + secs
 
 
 func _fade_out() -> void:
@@ -131,9 +131,17 @@ func _fade_out() -> void:
 	_cue = null
 	_cue_area = ""
 	var tw := create_tween()
-	tw.tween_property(p, "volume_db", -60.0, FADE_OUT)
+	tw.tween_property(p, "volume_db", -60.0, SWELL_FADE_OUT if _cue_swell else FADE_OUT)
 	tw.tween_callback(p.queue_free)
 
 
+var _ramps := {}
+
+
 func _ramp(p: AudioStreamPlayer, db: float, secs: float) -> void:
+	if not is_instance_valid(p):
+		return
+	if _ramps.get(p, -999.0) == db:
+		return
+	_ramps[p] = db
 	create_tween().tween_property(p, "volume_db", db, secs)
