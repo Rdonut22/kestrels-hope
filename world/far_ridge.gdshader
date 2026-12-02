@@ -20,6 +20,8 @@ uniform float haze_max : hint_range(0.0, 1.0) = 0.4;
 uniform vec3 sky_haze : source_color = vec3(0.6, 0.72, 0.84);
 // The glinting crystal in the user's textures, kept a little brighter.
 uniform float glint = 0.35;
+uniform float contrast = 1.8;
+uniform float brighten = 1.3;
 
 varying vec3 v_wpos;
 
@@ -29,6 +31,10 @@ void vertex() {
 
 void fragment() {
 	vec3 col = texture(albedo_tex, UV).rgb;
+	// More contrast than the texture's own: from this far, its dark rock and
+	// white snow blur into a pale middle tone; this keeps the rock dark and
+	// the snow and crystal bright, as on the model up close.
+	col = clamp(pow(col, vec3(contrast)) * brighten, 0.0, 1.0);
 	float d = distance(v_wpos, CAMERA_POSITION_WORLD);
 	float k = smoothstep(haze_start, haze_end, d) * haze_max;
 	// Thicker haze low down, where the ridges meet the land or the sea.
@@ -40,6 +46,9 @@ void fragment() {
 	EMISSION = col * cyan * glint * (1.0 - k) * world_tint;
 	NORMAL_MAP = texture(normal_tex, UV).rgb;
 	vec3 orm = texture(orm_tex, UV).rgb;
-	ROUGHNESS = mix(orm.g, 1.0, k);
-	METALLIC = orm.b * 0.2 * (1.0 - k);
+	// Matte rock and snow (a glossy surface catches the bright sky and
+	// washes the colours out at this distance).
+	ROUGHNESS = mix(max(orm.g, 0.85), 1.0, k);
+	SPECULAR = 0.15;
+	METALLIC = 0.0;
 }

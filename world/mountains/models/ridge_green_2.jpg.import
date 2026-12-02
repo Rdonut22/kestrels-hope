@@ -2,8 +2,8 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://cc8l50qpijqxi"
-path="res://.godot/imported/ridge_snow_2.jpg-fa1e028f8045dadbbae16bad5167cbbb.ctex"
+uid="uid://c12cwpo0bqgad"
+path="res://.godot/imported/ridge_green_2.jpg-c8a2c0bb831500a193c2d471d9e94742.ctex"
 metadata={
 "vram_texture": false
 }
@@ -13,8 +13,8 @@ generator_parameters={
 
 [deps]
 
-source_file="res://world/mountains/models/ridge_snow_2.jpg"
-dest_files=["res://.godot/imported/ridge_snow_2.jpg-fa1e028f8045dadbbae16bad5167cbbb.ctex"]
+source_file="res://world/mountains/models/ridge_green_2.jpg"
+dest_files=["res://.godot/imported/ridge_green_2.jpg-c8a2c0bb831500a193c2d471d9e94742.ctex"]
 
 [params]
 

@@ -4600,16 +4600,17 @@ func _grass_map_east(trunks: Array, glades: FastNoiseLite, village: Vector2) -> 
 	return tex
 
 
-## Mountains round the horizon: the user's ridge model (grey rock, snow and
-## cyan crystal), scattered in two rings all round the map (they replace the sky's
-## painted ranges at the crash site, and the old terrain ranges in the
-## east). Scenery only, hazed by world/far_ridge.gdshader.
+## Mountains round the horizon: the user's two ridge models (green, and grey
+## rock with snow, both with cyan crystal), scattered in two rings all round
+## the map (they replace the sky's painted ranges at the crash site, and the
+## old terrain ranges in the east). Scenery only, through
+## world/far_ridge.gdshader.
 func _build_far_mountains(site: Node3D, ground_y: float) -> void:
 	var root := _add(site, Node3D.new(), "FarMountains")
-	# The user's ridge (world/mountains/models/ridge_snow.glb): its own
-	# textures through the far ridge shader.
+	# The user's two ridges (world/mountains/models/ridge_green.glb and
+	# ridge_grey.glb): their own textures through the far ridge shader.
 	var kinds := []
-	for n in ["snow"]:
+	for n in ["green", "grey"]:
 		var scene := load("res://world/mountains/models/ridge_%s.glb" % n) as PackedScene
 		var inst := scene.instantiate()
 		var mi := inst.find_children("*", "MeshInstance3D", true, false)[0] as MeshInstance3D
