@@ -3464,6 +3464,8 @@ func _build_crash_site() -> void:
 	var sky := Sky.new()
 	var sky_mat := ShaderMaterial.new()
 	sky_mat.shader = load("res://world/day_sky.gdshader")
+	# The painted ranges give way to real ridges (_build_far_mountains).
+	sky_mat.set_shader_parameter("mountains", 0.0)
 	sky.sky_material = sky_mat
 	env.sky = sky
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
@@ -4598,30 +4600,61 @@ func _grass_map_east(trunks: Array, glades: FastNoiseLite, village: Vector2) -> 
 	return tex
 
 
-## Mountains beyond the east forest: the terrain in
-## world/models/source/mountain.dae (a real hill, Blender GIS export, Z up,
-## metres) read straight from the file, placed as two ranges with the valley
-## between them and a farther range behind. Scenery only, shaded and hazed by
-## world/far_mountain.gdshader.
+## Mountains round the horizon: the user's two ridge models (green, and grey
+## rock), scattered in two rings all round the map (they replace the sky's
+## painted ranges at the crash site, and the old terrain ranges in the
+## east). Scenery only, hazed by world/far_ridge.gdshader.
 func _build_far_mountains(site: Node3D, ground_y: float) -> void:
-	var mesh := _dae_terrain("res://world/models/source/mountain.dae")
-	var mat := ShaderMaterial.new()
-	mat.shader = load("res://world/far_mountain.gdshader")
-	_save_resource(mat, "res://world/materials/far_mountain.tres")
-	_save_resource(mesh, "res://world/models/mountain.res")
 	var root := _add(site, Node3D.new(), "FarMountains")
-	# Two ranges either side of the valley at the end of the east forest
-	# (long axis east-west), and a farther one seen through the valley.
-	# [centre x, z, base height, yaw, horizontal scale, vertical scale]
-	var ranges := [[1900.0, -600.0, 10.0, 0.0, 0.4, 0.9], [1900.0, 570.0, 10.0, PI, 0.4, 1.0], [3400.0, -40.0, -60.0, 1.5, 0.7, 1.3]]
-	for i in ranges.size():
-		var r: Array = ranges[i]
-		var mi := MeshInstance3D.new()
-		mi.mesh = mesh
-		mi.material_override = mat
-		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		mi.transform = Transform3D(Basis(Vector3.UP, r[3]).scaled(Vector3(r[4], r[5], r[4])), Vector3(r[0], ground_y + float(r[2]), r[1]))
-		_add(root, mi, "Range%d" % i)
+	# The user's two ridges (world/mountains/models): a material each, their
+	# own texture through the far ridge shader.
+	var kinds := []
+	for n in ["green", "grey"]:
+		var scene := load("res://world/mountains/models/ridge_%s.glb" % n) as PackedScene
+		var inst := scene.instantiate()
+		var mi := inst.find_children("*", "MeshInstance3D", true, false)[0] as MeshInstance3D
+		var mesh: Mesh = mi.mesh
+		var src := mesh.surface_get_material(0) as BaseMaterial3D
+		var mat := ShaderMaterial.new()
+		mat.shader = load("res://world/far_ridge.gdshader")
+		if src:
+			mat.set_shader_parameter("albedo_tex", src.albedo_texture)
+		_save_resource(mat, "res://world/materials/far_ridge_%s.tres" % n)
+		kinds.append([mesh, mat])
+		inst.free()
+	# Two rings round the whole map: a nearer one (1.3-2 km) and a farther
+	# one (2.3-3.1 km), each ridge turned to face the middle (give or take),
+	# its own size and height; to the north they stand in the sea.
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 7313
+	var centre := Vector2(250.0, -20.0)
+	var k := 0
+	for ring in [[13, 1300.0, 2000.0, 700.0, 1100.0], [17, 2300.0, 3100.0, 1000.0, 1600.0]]:
+		var count: int = ring[0]
+		for i in count:
+			var a := TAU * (i + rng.randf_range(-0.3, 0.3)) / count
+			var dist := rng.randf_range(ring[1], ring[2])
+			var p := centre + Vector2(cos(a), sin(a)) * dist
+			var width := rng.randf_range(ring[3], ring[4])
+			var s := width / 1.9
+			var tall := rng.randf_range(1.1, 1.7)
+			# Long side across the line of sight.
+			var yaw := -a + PI * 0.5 + rng.randf_range(-0.35, 0.35)
+			# On the land, a little sunk; out at sea, rising from the water;
+			# east, up on the high ground round the valley.
+			var base := -40.0 + maxf(p.x - 900.0, 0.0) * 0.07
+			if p.y < -400.0:
+				base = -110.0
+			var kind: Array = kinds[(k + rng.randi_range(0, 1)) % 2]
+			var mi := MeshInstance3D.new()
+			mi.mesh = kind[0]
+			mi.material_override = kind[1]
+			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			# The model's base is 0.21 below its middle.
+			mi.transform = Transform3D(Basis(Vector3.UP, yaw).scaled(Vector3(s, s * tall, s)),
+				Vector3(p.x, ground_y + base + 0.21 * s * tall, p.y))
+			_add(root, mi, "Ridge%d" % k)
+			k += 1
 
 
 ## The terrain mesh in a Collada file: its first geometry's positions and

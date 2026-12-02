@@ -14,6 +14,9 @@ uniform vec3 rock_mid : source_color = vec3(0.44, 0.45, 0.52);
 uniform vec3 rock_dark : source_color = vec3(0.3, 0.32, 0.42);
 uniform vec3 snow : source_color = vec3(0.95, 0.96, 1.0);
 uniform float pixel = 0.004;
+// The painted mountain ranges (0 where real ridges stand round the horizon:
+// the crash site's, tools/build_scenes.gd _build_far_mountains).
+uniform float mountains = 1.0;
 // Driven by day_night.gd: 1 = full day, 0 = night; dusk peaks near sunrise/sunset.
 uniform float day = 1.0;
 uniform float dusk = 0.0;
@@ -75,9 +78,9 @@ void sky() {
 
 	vec2 far = skyline(saz, 0.55, 3.0, 0.16, 0.42);
 	vec2 near = skyline(saz, 0.8, 11.0, 0.12, 0.5);
-	if (sel < near.x) {
+	if (sel < near.x * mountains) {
 		col = rock(saz, sel, near, 11.0, 0.22, 0.34, hz);
-	} else if (sel < far.x) {
+	} else if (sel < far.x * mountains) {
 		col = rock(saz, sel, far, 3.0, 0.5, 0.3, hz);
 	}
 	if (el < 0.0) {
