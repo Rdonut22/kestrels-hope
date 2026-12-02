@@ -2,19 +2,19 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://3sf5vi0he3qh"
-path="res://.godot/imported/ridge_green_2.webp-d1bb2d54f6b678d014155c30ca82905c.ctex"
+uid="uid://bna3n2gu3ueyl"
+path="res://.godot/imported/ridge_snow_1.jpg-caa3123615d124ab8805a733d8a5fb27.ctex"
 metadata={
 "vram_texture": false
 }
 generator_parameters={
-"md5": "f68f8459c370112bea4f4ec7a01e2856"
+"md5": "96ab23d32310c2fdac30719ddc68baf5"
 }
 
 [deps]
 
-source_file="res://world/mountains/models/ridge_green_2.webp"
-dest_files=["res://.godot/imported/ridge_green_2.webp-d1bb2d54f6b678d014155c30ca82905c.ctex"]
+source_file="res://world/mountains/models/ridge_snow_1.jpg"
+dest_files=["res://.godot/imported/ridge_snow_1.jpg-caa3123615d124ab8805a733d8a5fb27.ctex"]
 
 [params]
 

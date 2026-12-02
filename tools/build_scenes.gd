@@ -4600,16 +4600,16 @@ func _grass_map_east(trunks: Array, glades: FastNoiseLite, village: Vector2) -> 
 	return tex
 
 
-## Mountains round the horizon: the user's two ridge models (green, and grey
-## rock), scattered in two rings all round the map (they replace the sky's
+## Mountains round the horizon: the user's ridge model (grey rock, snow and
+## cyan crystal), scattered in two rings all round the map (they replace the sky's
 ## painted ranges at the crash site, and the old terrain ranges in the
 ## east). Scenery only, hazed by world/far_ridge.gdshader.
 func _build_far_mountains(site: Node3D, ground_y: float) -> void:
 	var root := _add(site, Node3D.new(), "FarMountains")
-	# The user's two ridges (world/mountains/models): a material each, their
-	# own texture through the far ridge shader.
+	# The user's ridge (world/mountains/models/ridge_snow.glb): its own
+	# textures through the far ridge shader.
 	var kinds := []
-	for n in ["green", "grey"]:
+	for n in ["snow"]:
 		var scene := load("res://world/mountains/models/ridge_%s.glb" % n) as PackedScene
 		var inst := scene.instantiate()
 		var mi := inst.find_children("*", "MeshInstance3D", true, false)[0] as MeshInstance3D
@@ -4619,6 +4619,8 @@ func _build_far_mountains(site: Node3D, ground_y: float) -> void:
 		mat.shader = load("res://world/far_ridge.gdshader")
 		if src:
 			mat.set_shader_parameter("albedo_tex", src.albedo_texture)
+			mat.set_shader_parameter("normal_tex", src.normal_texture)
+			mat.set_shader_parameter("orm_tex", src.roughness_texture)
 		_save_resource(mat, "res://world/materials/far_ridge_%s.tres" % n)
 		kinds.append([mesh, mat])
 		inst.free()
@@ -4645,7 +4647,7 @@ func _build_far_mountains(site: Node3D, ground_y: float) -> void:
 			var base := -40.0 + maxf(p.x - 900.0, 0.0) * 0.07
 			if p.y < -400.0:
 				base = -110.0
-			var kind: Array = kinds[(k + rng.randi_range(0, 1)) % 2]
+			var kind: Array = kinds[k % kinds.size()]
 			var mi := MeshInstance3D.new()
 			mi.mesh = kind[0]
 			mi.material_override = kind[1]

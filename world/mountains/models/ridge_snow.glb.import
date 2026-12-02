@@ -3,13 +3,13 @@
 importer="scene"
 importer_version=1
 type="PackedScene"
-uid="uid://cxhryit8vfotp"
-path="res://.godot/imported/ridge_green.glb-23d7898e3dc40b61205790b696ff8182.scn"
+uid="uid://fhtsvskolnm5"
+path="res://.godot/imported/ridge_snow.glb-a938358202599bf15175e2e0d2c4ae36.scn"
 
 [deps]
 
-source_file="res://world/mountains/models/ridge_green.glb"
-dest_files=["res://.godot/imported/ridge_green.glb-23d7898e3dc40b61205790b696ff8182.scn"]
+source_file="res://world/mountains/models/ridge_snow.glb"
+dest_files=["res://.godot/imported/ridge_snow.glb-a938358202599bf15175e2e0d2c4ae36.scn"]
 
 [params]
 
