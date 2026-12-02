@@ -4609,55 +4609,74 @@ func _build_far_mountains(site: Node3D, ground_y: float) -> void:
 	var root := _add(site, Node3D.new(), "FarMountains")
 	# The user's two ridges (world/mountains/models/ridge_green.glb and
 	# ridge_grey.glb): their own textures through the far ridge shader.
-	var kinds := []
-	for n in ["green", "grey"]:
+	var kinds := {}
+	for n in ["green", "grey", "green_plain", "grey_plain"]:
 		var scene := load("res://world/mountains/models/ridge_%s.glb" % n) as PackedScene
 		var inst := scene.instantiate()
 		var mi := inst.find_children("*", "MeshInstance3D", true, false)[0] as MeshInstance3D
 		var mesh: Mesh = mi.mesh
-		var src := mesh.surface_get_material(0) as BaseMaterial3D
-		var mat := ShaderMaterial.new()
-		mat.shader = load("res://world/far_ridge.gdshader")
-		if src:
-			mat.set_shader_parameter("albedo_tex", src.albedo_texture)
-			mat.set_shader_parameter("normal_tex", src.normal_texture)
-			mat.set_shader_parameter("orm_tex", src.roughness_texture)
-		_save_resource(mat, "res://world/materials/far_ridge_%s.tres" % n)
-		kinds.append([mesh, mat])
+		var colour: String = n.get_slice("_", 0)
+		var mat_path := "res://world/materials/far_ridge_%s.tres" % colour
+		var mat: ShaderMaterial
+		if ResourceLoader.exists(mat_path) and kinds.has(colour):
+			mat = kinds[colour][1]
+		else:
+			var src := mesh.surface_get_material(0) as BaseMaterial3D
+			mat = ShaderMaterial.new()
+			mat.shader = load("res://world/far_ridge.gdshader")
+			if src:
+				mat.set_shader_parameter("albedo_tex", src.albedo_texture)
+				mat.set_shader_parameter("normal_tex", src.normal_texture)
+				mat.set_shader_parameter("orm_tex", src.roughness_texture)
+			_save_resource(mat, mat_path)
+		kinds[n] = [mesh, mat]
 		inst.free()
-	# Two rings round the whole map: a nearer one (1.3-2 km) and a farther
-	# one (2.3-3.1 km), each ridge turned to face the middle (give or take),
-	# its own size and height; to the north they stand in the sea.
+	# Clusters of ridges at random bearings round the map, with gaps between
+	# and the odd one on its own: each ridge its own distance (1.2-3.3 km),
+	# width, height (low hills to towering peaks), depth and sinking, turned
+	# anywhere from across the line of sight to well off it. Most are the
+	# plain versions (their arches cut away); about one in six keeps its
+	# arch. To the north they stand in the sea; east, up on the high ground.
 	var rng := RandomNumberGenerator.new()
-	rng.seed = 7313
+	rng.seed = 90210
 	var centre := Vector2(250.0, -20.0)
+	var spots := []   # [bearing, distance]
+	for c in 10:
+		var bearing := rng.randf() * TAU
+		var dist := rng.randf_range(1300.0, 2900.0)
+		for m in rng.randi_range(2, 5):
+			spots.append([bearing + rng.randf_range(-0.16, 0.16), clampf(dist + rng.randf_range(-450.0, 450.0), 1200.0, 3300.0)])
+	for c in 6:
+		spots.append([rng.randf() * TAU, rng.randf_range(1200.0, 3300.0)])
 	var k := 0
-	for ring in [[13, 1300.0, 2000.0, 700.0, 1100.0], [17, 2300.0, 3100.0, 1000.0, 1600.0]]:
-		var count: int = ring[0]
-		for i in count:
-			var a := TAU * (i + rng.randf_range(-0.3, 0.3)) / count
-			var dist := rng.randf_range(ring[1], ring[2])
-			var p := centre + Vector2(cos(a), sin(a)) * dist
-			var width := rng.randf_range(ring[3], ring[4])
-			var s := width / 1.9
-			var tall := rng.randf_range(1.1, 1.7)
-			# Long side across the line of sight.
-			var yaw := -a + PI * 0.5 + rng.randf_range(-0.35, 0.35)
-			# On the land, a little sunk; out at sea, rising from the water;
-			# east, up on the high ground round the valley.
-			var base := -40.0 + maxf(p.x - 900.0, 0.0) * 0.07
-			if p.y < -400.0:
-				base = -110.0
-			var kind: Array = kinds[k % kinds.size()]
-			var mi := MeshInstance3D.new()
-			mi.mesh = kind[0]
-			mi.material_override = kind[1]
-			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			# The model's base is 0.21 below its middle.
-			mi.transform = Transform3D(Basis(Vector3.UP, yaw).scaled(Vector3(s, s * tall, s)),
-				Vector3(p.x, ground_y + base + 0.21 * s * tall, p.y))
-			_add(root, mi, "Ridge%d" % k)
-			k += 1
+	for sp: Array in spots:
+		var a: float = sp[0]
+		var dist: float = sp[1]
+		var p := centre + Vector2(cos(a), sin(a)) * dist
+		# A few huge, most middling, some small.
+		var roll := rng.randf()
+		var width := rng.randf_range(1300.0, 1900.0) if roll < 0.15 else (rng.randf_range(350.0, 700.0) if roll > 0.75 else rng.randf_range(650.0, 1300.0))
+		var s := width / 1.9
+		var tall := rng.randf_range(0.5, 1.3) if rng.randf() < 0.45 else rng.randf_range(1.3, 2.5)
+		var deep := rng.randf_range(0.6, 1.6)
+		var yaw := -a + PI * 0.5 + rng.randf_range(-1.0, 1.0)
+		var base := -40.0 + maxf(p.x - 900.0, 0.0) * 0.07
+		if p.y < -400.0:
+			base = -110.0
+		# Some sunk deep, so only their tops show.
+		var sink := rng.randf_range(0.0, 0.25) if rng.randf() < 0.6 else rng.randf_range(0.25, 0.55)
+		var colour: String = "green" if rng.randf() < 0.5 else "grey"
+		var kind: Array = kinds[colour if rng.randf() < 0.17 else colour + "_plain"]
+		var mi := MeshInstance3D.new()
+		mi.mesh = kind[0]
+		mi.material_override = kind[1]
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		# The model's base is 0.21 below its middle, and it's 0.425 tall.
+		var h := 0.425 * s * tall
+		mi.transform = Transform3D(Basis(Vector3.UP, yaw).scaled(Vector3(s, s * tall, s * deep)),
+			Vector3(p.x, ground_y + base + 0.21 * s * tall - sink * h, p.y))
+		_add(root, mi, "Ridge%d" % k)
+		k += 1
 
 
 ## The terrain mesh in a Collada file: its first geometry's positions and
