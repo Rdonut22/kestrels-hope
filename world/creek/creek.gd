@@ -101,6 +101,9 @@ func _build() -> void:
 			stretch_node.add_child(_multimesh("Bed", near, xfs, centre, 0.0, near_range))
 		if far:
 			stretch_node.add_child(_multimesh("BedFar", far, xfs, centre, near_range, far_range))
+		# Its rocks are solid: each copy's shape from the light version.
+		if far and not Engine.is_editor_hint() and not xfs.is_empty():
+			stretch_node.add_child(_bed_collision(far, xfs))
 		stretch_node.add_child(_ground(s0, s1, length))
 		if with_water:
 			stretch_node.add_child(_water(s0, s1))
@@ -206,6 +209,24 @@ func _strip_height(x: float, z: float) -> float:
 	var h := Terrain.height(x, z)
 	var d: float = Path.nearest(x, z)[0]
 	return h - 0.35 * (1.0 - smoothstep(gap_half - 0.6, gap_half + 0.2, d))
+
+
+var _bed_shape: Shape3D
+
+
+## One body with a copy of the bed's (light version's) surface for each
+## laid copy.
+func _bed_collision(mesh: Mesh, xfs: Array[Transform3D]) -> StaticBody3D:
+	if _bed_shape == null:
+		_bed_shape = mesh.create_trimesh_shape()
+	var body := StaticBody3D.new()
+	body.name = "BedCollision"
+	for xf in xfs:
+		var cs := CollisionShape3D.new()
+		cs.shape = _bed_shape
+		cs.transform = xf
+		body.add_child(cs)
+	return body
 
 
 func _multimesh(n: String, mesh: Mesh, xfs: Array[Transform3D], centre: Vector2, from: float, to: float) -> MultiMeshInstance3D:

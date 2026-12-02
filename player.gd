@@ -256,18 +256,30 @@ func _physics_process(delta: float) -> void:
 		hud.set_prompt("")
 		return
 
+	if _climb_t >= 0.0:
+		_climbing(delta)
+		return
+
 	if not is_on_floor():
 		velocity += get_gravity() * delta
-
-	if not busy and Input.is_action_just_pressed("jump") and is_on_floor():
-		velocity.y = JUMP_VELOCITY
-		if mesh.has_method("play_jump"):
-			mesh.play_jump(Vector2(velocity.x, velocity.z).length() > SPEED * 0.55)
 
 	var input_dir := Vector2.ZERO if busy else Input.get_vector("move_left", "move_right", "move_forward", "move_back")
 	var direction := pivot.global_transform.basis * Vector3(input_dir.x, 0, input_dir.y)
 	direction.y = 0
 	direction = direction.normalized()
+
+	# Climbing onto rocks, logs and ledges: Space while walking into one
+	# (up to CLIMB_HIGH), or just walking into a low one (up to CLIMB_STEP).
+	if not busy and direction and Input.is_action_just_pressed("jump") and _try_climb(direction, CLIMB_HIGH):
+		return
+	if not busy and direction and is_on_floor() and is_on_wall() and get_wall_normal().dot(direction) < -0.5 \
+			and _try_climb(direction, CLIMB_STEP):
+		return
+
+	if not busy and Input.is_action_just_pressed("jump") and is_on_floor():
+		velocity.y = JUMP_VELOCITY
+		if mesh.has_method("play_jump"):
+			mesh.play_jump(Vector2(velocity.x, velocity.z).length() > SPEED * 0.55)
 
 	if direction:
 		# Shift to walk instead of run.
@@ -291,6 +303,88 @@ func _physics_process(delta: float) -> void:
 	# Hide the body when a wall shoves the camera right up against it.
 	mesh.visible = spring_arm.get_hit_length() > 0.9
 	_update_target(busy)
+
+# ------------------------------------------------------------------ climbing
+
+## Highest ledge Gana climbs onto (Space), and the highest he steps up onto
+## just by walking into it (metres above his feet).
+const CLIMB_HIGH := 1.8
+const CLIMB_STEP := 0.6
+const CLIMB_LOW := 0.3
+## Seconds to climb a metre (and the least a climb takes).
+const CLIMB_TIME := 0.4
+
+var _climb_t := -1.0
+var _climb_len := 0.0
+var _climb_from := Vector3.ZERO
+var _climb_to := Vector3.ZERO
+
+
+## Is there a top to climb onto just ahead (within `most` of his feet), with
+## room to stand on it? Then climb.
+func _try_climb(dir: Vector3, most: float) -> bool:
+	var cs := get_node_or_null("CollisionShape3D") as CollisionShape3D
+	var cap := cs.shape as CapsuleShape3D if cs else null
+	if cap == null:
+		return false
+	var feet := global_position.y + cs.position.y - cap.height * 0.5
+	var space := get_world_3d().direct_space_state
+	for reach: float in [cap.radius + 0.2, cap.radius + 0.45, cap.radius + 0.7, cap.radius + 1.0]:
+		var over: Vector3 = global_position + dir * reach
+		var q := PhysicsRayQueryParameters3D.create(Vector3(over.x, feet + most + 0.4, over.z), Vector3(over.x, feet + CLIMB_LOW - 0.05, over.z))
+		q.exclude = [get_rid()]
+		var hit := space.intersect_ray(q)
+		if hit.is_empty() or (hit["normal"] as Vector3).y < 0.55:
+			continue
+		var top: Vector3 = hit["position"]
+		var rise := top.y - feet
+		if rise < CLIMB_LOW or rise > most:
+			continue
+		# Room to stand there.
+		# (A slimmer body than his own, so a bumpy or rounded top still has
+		# room; tried a little higher if it touches.)
+		var slim := CapsuleShape3D.new()
+		slim.radius = cap.radius * 0.75
+		slim.height = cap.height - (cap.radius - slim.radius) * 2.0 - 0.1
+		var sq := PhysicsShapeQueryParameters3D.new()
+		sq.shape = slim
+		sq.exclude = [get_rid()]
+		var target := Vector3.INF
+		for lift: float in [0.08, 0.2, 0.35]:
+			var t := Vector3(top.x, top.y + (global_position.y - feet) + lift, top.z)
+			sq.transform = Transform3D(cs.global_basis, t + cs.position)
+			if space.intersect_shape(sq, 1).is_empty():
+				target = t
+				break
+		if target == Vector3.INF:
+			continue
+		_climb_from = global_position
+		_climb_to = target
+		_climb_len = maxf(CLIMB_TIME * rise, 0.18)
+		_climb_t = 0.0
+		velocity = Vector3.ZERO
+		mesh.rotation.y = atan2(-dir.x, -dir.z)
+		if mesh.has_method("play_jump"):
+			mesh.play_jump(false)
+		return true
+	return false
+
+
+## Up first, then over onto the top.
+func _climbing(delta: float) -> void:
+	_climb_t = minf(_climb_t + delta / _climb_len, 1.0)
+	var up := smoothstep(0.0, 0.7, _climb_t)
+	var over := smoothstep(0.45, 1.0, _climb_t)
+	var p := _climb_from.lerp(_climb_to, over)
+	p.y = lerpf(_climb_from.y, _climb_to.y, up)
+	global_position = p
+	velocity = Vector3.ZERO
+	mesh.set_move(0.0)
+	if _climb_t >= 1.0:
+		_climb_t = -1.0
+		apply_floor_snap()
+	_update_target(hud.is_busy())
+
 
 # Picks the in-range interactable closest to where the camera is facing.
 func _update_target(busy: bool) -> void:

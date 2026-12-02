@@ -768,6 +768,13 @@ func _build_ship() -> void:
 	batcher.set_script(load("res://world/static_batch.gd"))
 	scene_root.add_child(batcher)
 	batcher.owner = scene_root
+	# Collision for the furniture and fittings that had none (couch, locker
+	# door, cockpit panels, hoses...): ship/solid_props.gd.
+	var solids := Node3D.new()
+	solids.name = "SolidProps"
+	solids.set_script(load("res://ship/solid_props.gd"))
+	scene_root.add_child(solids)
+	solids.owner = scene_root
 	if crashed:
 		_apply_crash_damage()
 		_save(scene_root, "res://ship/ship_crashed.tscn")
