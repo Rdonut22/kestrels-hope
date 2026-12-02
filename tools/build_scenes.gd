@@ -3992,6 +3992,54 @@ const REDWOOD_LOD_DISTANCE := 96.0
 ## leave gaps for the sky, thicker deeper into the forest, kept off the
 ## clearing, the trail, the vistas to the ruins and the glades. Returns the
 ## trunks (as scaled transforms) for the grass map to grow round.
+## Each redwood kind's trunk collision, from its own bark (the distant
+## version's): the bottom TRUNK_BASE model units (the flared base and roots)
+## wrapped in one convex shape, the trunk from there up to its first
+## branches in another. Points further out than TRUNK_REACH trunk radii are
+## left out (roots trailing off, branch stubs). Made once per kind.
+const TRUNK_BASE := 3.5
+const TRUNK_REACH := 3.5
+var _trunk_shape_cache := {}
+
+
+func _trunk_shapes(meshes: Array, k: int) -> Array:
+	if _trunk_shape_cache.has(k):
+		return _trunk_shape_cache[k]
+	var kind: Dictionary = REDWOOD_KINDS[k]
+	var mesh: Mesh = meshes[k][1][0]
+	var reach: float = kind["trunk_radius"] * TRUNK_REACH
+	var branch_y: float = maxf(kind["height"] * kind["crown_start"], TRUNK_BASE + 2.0)
+	var slices := [[-2.0, TRUNK_BASE], [TRUNK_BASE - 0.5, minf(branch_y, TRUNK_BASE + 14.0)]]
+	var shapes := []
+	for sl in slices:
+		var pts := PackedVector3Array()
+		for surf in mesh.get_surface_count():
+			var verts: PackedVector3Array = mesh.surface_get_arrays(surf)[Mesh.ARRAY_VERTEX]
+			for v in verts:
+				if v.y >= sl[0] and v.y <= sl[1] and Vector2(v.x, v.z).length() <= reach:
+					pts.append(v)
+		if pts.size() < 8:
+			continue
+		var shape := ConvexPolygonShape3D.new()
+		shape.points = pts
+		shapes.append(shape)
+	_trunk_shape_cache[k] = shapes
+	return shapes
+
+
+## A tree's trunk collision: its kind's shapes, placed, turned and sized as
+## the tree is.
+func _trunk_body(parent: Node, name: String, xf: Transform3D, sc: float, shapes: Array) -> void:
+	var body := StaticBody3D.new()
+	body.transform = Transform3D(xf.basis.orthonormalized(), xf.origin)
+	_add(parent, body, name)
+	for i in shapes.size():
+		var cs := CollisionShape3D.new()
+		cs.shape = shapes[i]
+		cs.scale = Vector3.ONE * sc
+		_add(body, cs, "Shape%d" % i)
+
+
 func _build_redwoods(site: Node3D, ground_y: float) -> Array:
 	var script := load("res://world/redwood.gd") as GDScript
 	var rmats: Array = script.call("make_materials")
@@ -4089,15 +4137,7 @@ func _build_redwoods(site: Node3D, ground_y: float) -> Array:
 				_add(tree, mi, ["Bark", "Foliage"][part] + ("" if lod == 0 else "Far"))
 		var r: float = kind["trunk_radius"] * sc
 		trunks.append([Transform3D(Basis().scaled(Vector3.ONE * r * 1.6), Vector3(p.x, ground_y, p.y)), Color(1, 1, 1)])
-		var body := StaticBody3D.new()
-		body.position = Vector3(p.x, ground_y + 7.0, p.y)
-		_add(bodies, body, "Tree%d" % i)
-		var cs := CollisionShape3D.new()
-		var shape := CylinderShape3D.new()
-		shape.radius = r * 1.15
-		shape.height = 14.0
-		cs.shape = shape
-		_add(body, cs, "Shape")
+		_trunk_body(bodies, "Tree%d" % i, tree.transform, sc, _trunk_shapes(meshes, k))
 	print("redwoods: ", placed.size())
 	_build_east_terrain(site, ground_y)
 	# The creek in its channel (world/creek/creek.gd builds the bed and the
@@ -4367,15 +4407,7 @@ func _build_east_forest(site: Node3D, meshes: Array, rmats: Array, ground_y: flo
 				_add(tree, mi, ["Bark", "Foliage"][part] + ("" if lod == 0 else "Far"))
 		var r: float = REDWOOD_KINDS[k]["trunk_radius"] * sc
 		trunks.append([p, r * 1.6])
-		var body := StaticBody3D.new()
-		body.position = Vector3(p.x, y + 7.0, p.y)
-		_add(bodies, body, "East%d" % i)
-		var cs := CollisionShape3D.new()
-		var shape := CylinderShape3D.new()
-		shape.radius = r * 1.15
-		shape.height = 14.0
-		cs.shape = shape
-		_add(body, cs, "Shape")
+		_trunk_body(bodies, "East%d" % i, tree.transform, sc, _trunk_shapes(meshes, k))
 	# Beyond the walls: the distant versions, a multimesh per kind and part.
 	var band := _add(site, Node3D.new(), "FarForest")
 	for k in REDWOOD_KINDS.size():
