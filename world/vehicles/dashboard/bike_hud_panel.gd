@@ -67,59 +67,43 @@ func _process(_delta: float) -> void:
 		_vp.render_target_update_mode = SubViewport.UPDATE_ONCE
 
 
-## The pane's face.
+## The pane's face: the amber acrylic (45% opaque, chamfered top corners)
+## and the user's marks on it (art/hud_panel_marks.svg: power, two bars,
+## W / A / D and their arrows), with a soft light behind each key while
+## it's held, and behind the power symbol while the engine runs.
 class _Face extends Control:
+	const MARKS := "res://world/vehicles/dashboard/art/hud_panel_marks.svg"
+	## Where things are on the SVG (its 175 x 48 units).
+	const SVG_SIZE := Vector2(175, 48)
+	const SPOTS := [Vector2(32, 16), Vector2(137, 14), Vector2(119, 36), Vector2(153, 37)]   # power, W, A, D
 	var font: Font
 	var state := [false, false, false, false]   # running, W, A, D
+	var _marks: Texture2D
 
 	func _ready() -> void:
 		size = Vector2(BikeHudPanel.PIXELS)
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var f := FileAccess.open(MARKS, FileAccess.READ)
+		if f:
+			var img := Image.new()
+			if img.load_svg_from_string(f.get_as_text(), 5.0) == OK:
+				_marks = ImageTexture.create_from_image(img)
 
 	func _draw() -> void:
 		var w := size.x
 		var h := size.y
-		var c := 70.0   # the chamfer
+		var c := h * 0.32   # the chamfer
 		var a := BikeHudPanel.AMBER
-		# The acrylic: amber, see-through, a brighter edge.
 		var pane := PackedVector2Array([Vector2(c, 0), Vector2(w - c, 0), Vector2(w, c), Vector2(w, h), Vector2(0, h), Vector2(0, c)])
-		draw_colored_polygon(pane, Color(a, 0.78))
-		var edge := pane.duplicate()
-		edge.append(pane[0])
-		draw_polyline(edge, Color(a.lightened(0.35), 0.9), 4.0, true)
-		var lit := Color(1.0, 0.95, 0.82, 0.95)
-		var dim := Color(1.0, 0.93, 0.78, 0.55)
-		# Power symbol and the two bars.
-		var pc := Vector2(240, 80)
-		var pcol := lit if state[0] else dim
-		draw_arc(pc, 30, deg_to_rad(-60), deg_to_rad(240), 32, pcol, 7.0, true)
-		draw_line(pc + Vector2(0, -42), pc + Vector2(0, -6), pcol, 7.0, true)
-		for i in 2:
-			var r := Rect2(110, 150 + i * 52, 260, 26)
-			draw_style_box(_bar(dim), r)
-		# The controls.
-		_key("W", Vector2(645, 105), state[1], 0)
-		_key("A", Vector2(560, 205), state[2], -1)
-		_key("D", Vector2(745, 205), state[3], 1)
-
-	func _bar(col: Color) -> StyleBoxFlat:
-		var sb := StyleBoxFlat.new()
-		sb.bg_color = col
-		sb.set_corner_radius_all(13)
-		return sb
-
-	## A key's letter, and its arrow (up for W, out to the side for A / D).
-	func _key(t: String, at: Vector2, on: bool, side: int) -> void:
-		var col := Color(1, 1, 1, 1.0) if on else Color(1.0, 0.93, 0.78, 0.6)
-		var arrow := Color(1, 1, 1, 0.95) if on else Color(0.55, 0.55, 0.6, 0.75)
-		if font:
-			var px := 68
-			var tw := font.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x
-			draw_string(font, at + Vector2(-tw * 0.5, px * 0.36), t, HORIZONTAL_ALIGNMENT_LEFT, -1, px, col)
-		var s := 15.0
-		if side == 0:
-			var tip := at + Vector2(0, -62)
-			draw_colored_polygon(PackedVector2Array([tip, tip + Vector2(-s, s * 1.1), tip + Vector2(s, s * 1.1)]), arrow)
-		else:
-			var tip := at + Vector2(side * 72, 0)
-			draw_colored_polygon(PackedVector2Array([tip, tip + Vector2(-side * s * 1.1, -s), tip + Vector2(-side * s * 1.1, s)]), arrow)
+		draw_colored_polygon(pane, Color(a, 0.45))
+		# The marks, centred with a margin.
+		var box_w := w * 0.8
+		var sc := box_w / SVG_SIZE.x
+		var box := Rect2(Vector2((w - box_w) * 0.5, (h - SVG_SIZE.y * sc) * 0.5), SVG_SIZE * sc)
+		for i in 4:
+			if state[i]:
+				var at: Vector2 = box.position + SPOTS[i] * sc
+				for r in [60.0, 42.0, 26.0]:
+					draw_circle(at, r, Color(1.0, 0.95, 0.8, 0.12))
+		if _marks:
+			draw_texture_rect(_marks, box, false)
