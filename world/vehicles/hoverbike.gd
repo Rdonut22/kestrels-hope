@@ -179,6 +179,7 @@ func _build_cockpit() -> void:
 	# Throttle: its housing is at the model's -X end, its markings face +Z.
 	var t_scale := (BAR_END - THROTTLE_INNER) / cos(BAR_DROOP) / PART_LENGTH
 	var throttle := _add_part("Throttle", PART_THROTTLE, _grip_transform(-1.0, THROTTLE_INNER, t_scale, THROTTLE_AXIS, false, 0.0), {"Grip": THROTTLE_PIVOT})
+	_throttle_part = _cockpit.back()
 	_twist_grip = throttle.get("Grip")
 	# Brake lever grip: its housing is at +X, buttons facing +Z, lever on top.
 	var b_inner := BAR_END - BRAKE_SCALE * PART_LENGTH * cos(BAR_DROOP)
@@ -195,6 +196,12 @@ func _build_cockpit() -> void:
 	_screen.vehicle = self
 	_screen.draw_distance = NEAR_DISTANCE
 	_cockpit.back().add_child(_screen)
+	# Above it, the acrylic head-up panel with the controls.
+	var hud := BikeHudPanel.new()
+	hud.name = "HudPanel"
+	hud.vehicle = self
+	hud.draw_distance = NEAR_DISTANCE
+	_cockpit.back().add_child(hud)
 	# Switch panel: its face (+Z) up and toward the rider, its -X end on his
 	# left (+Z), so ToggleL is the left one.
 	var sn := Vector3(sin(SWITCHES_TILT), cos(SWITCHES_TILT), 0.0)
@@ -345,6 +352,9 @@ var _twist := 0.0                # throttle grip, 0..1 as drawn
 var _pull := 0.0                 # brake lever, 0..1 as drawn
 var _switches_lit := false
 var _switches_glow: Node3D       # outlines the switch panel (hoverbike_switches.gd)
+var _throttle_part: Node3D
+var _throttle_glow: Node3D       # outlines the throttle grip while W is held
+var _throttle_lit := false
 var _click: AudioStreamPlayer3D
 ## Engine sound (audio/hoverbike/, cut from the user's
 ## SpaceshipStartUp_HV.770_1.wav): the start-up from its 8 s mark (its loud
@@ -428,6 +438,12 @@ func _build_power() -> void:
 	var glow: Array[Node] = [_switch_panel]
 	_switches_glow.set("targets", glow)
 	add_child(_switches_glow)
+	_throttle_glow = Node3D.new()
+	_throttle_glow.name = "ThrottleGlow"
+	_throttle_glow.set_script(load("res://world/vehicles/hoverbike_switches.gd"))
+	var grip: Array[Node] = [_throttle_part]
+	_throttle_glow.set("targets", grip)
+	add_child(_throttle_glow)
 	_click = AudioStreamPlayer3D.new()
 	_click.name = "Click"
 	_click.stream = load("res://audio/sfx/click.ogg")
@@ -485,6 +501,11 @@ func _power(delta: float, throttle: float, braking_hard: bool) -> void:
 	if lit != _switches_lit and _switches_glow:
 		_switches_lit = lit
 		_switches_glow.call("set_highlighted", lit, false)
+	# The throttle grip shows its outline while W is held.
+	var w_held := rider != null and throttle > 0.05
+	if w_held != _throttle_lit and _throttle_glow:
+		_throttle_lit = w_held
+		_throttle_glow.call("set_highlighted", w_held, false)
 
 
 ## The running loop: in as the start-up fades, steady at idle, a little
