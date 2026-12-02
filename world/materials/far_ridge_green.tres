@@ -1,0 +1,22 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://world/far_ridge.gdshader" id="1_eqqlh"]
+[ext_resource type="Texture2D" path="res://world/mountains/models/ridge_green_0.jpg" id="2_ii01b"]
+[ext_resource type="Texture2D" path="res://world/mountains/models/ridge_green_2.jpg" id="3_hsy6c"]
+[ext_resource type="Texture2D" path="res://world/mountains/models/ridge_green_1.jpg" id="4_qwbf4"]
+
+[resource]
+render_priority = 0
+shader = ExtResource("1_eqqlh")
+shader_parameter/albedo_tex = ExtResource("2_ii01b")
+shader_parameter/normal_tex = ExtResource("3_hsy6c")
+shader_parameter/orm_tex = ExtResource("4_qwbf4")
+shader_parameter/haze = Color(0.52, 0.7, 0.66, 1)
+shader_parameter/world_tint = Color(1, 1, 1, 1)
+shader_parameter/haze_start = 900.0
+shader_parameter/haze_end = 5000.0
+shader_parameter/haze_max = 0.4
+shader_parameter/sky_haze = Color(0.6, 0.72, 0.84, 1)
+shader_parameter/glint = 0.35
+shader_parameter/contrast = 1.8
+shader_parameter/brighten = 1.3
