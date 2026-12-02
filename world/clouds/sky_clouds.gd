@@ -133,6 +133,11 @@ const EL_MIN := -0.03
 const FADE_SECONDS := 2.0
 var _vps: Array[SubViewport] = []
 var _rects: Array[ColorRect] = []
+## Beside each panorama, its clouds' distances (the bake in depth-only mode,
+## which skips the lighting): the sky slides every cloud by its own distance.
+var _dvps: Array[SubViewport] = []
+var _drects: Array[ColorRect] = []
+var _dmat: ShaderMaterial
 var _front := 0
 var _blend := 1.0
 var _filling := false
@@ -224,9 +229,23 @@ func _build() -> void:
 			vp.add_child(rect)
 			_vps.append(vp)
 			_rects.append(rect)
+		_dmat = ShaderMaterial.new()
+		_dmat.shader = _mat.shader
+		for i in 2:
+			var dvp := SubViewport.new()
+			dvp.name = "CloudDepth%d" % i
+			dvp.disable_3d = true
+			dvp.transparent_bg = true
+			dvp.render_target_update_mode = SubViewport.UPDATE_DISABLED
+			add_child(dvp)
+			var drect := ColorRect.new()
+			drect.material = _dmat
+			dvp.add_child(drect)
+			_dvps.append(dvp)
+			_drects.append(drect)
 	_find_sky()
 	var size := _panorama_size()
-	for vp in _vps:
+	for vp in _vps + _dvps:
 		vp.size = size
 	_full_redraw = 1
 	_sky_dirty = true
@@ -257,6 +276,8 @@ func _show_front() -> void:
 		return
 	_sky.set_shader_parameter("cloud_tex", _vps[_front].get_texture())
 	_sky.set_shader_parameter("cloud_tex_prev", _vps[1 - _front].get_texture())
+	_sky.set_shader_parameter("cloud_depth", _dvps[_front].get_texture())
+	_sky.set_shader_parameter("cloud_depth_prev", _dvps[1 - _front].get_texture())
 	_sky.set_shader_parameter("cloud_blend", _blend)
 
 
@@ -282,7 +303,7 @@ func _process(delta: float) -> void:
 		_sky.set_shader_parameter("top_color", sky_zenith)
 		_sky.set_shader_parameter("horizon_color", sky_horizon)
 	if not enabled:
-		for vp in _vps:
+		for vp in _vps + _dvps:
 			vp.render_target_update_mode = SubViewport.UPDATE_DISABLED
 		return
 
@@ -317,6 +338,7 @@ func _process(delta: float) -> void:
 		_push_params()
 		for i in 2:
 			_vps[i].render_target_clear_mode = SubViewport.CLEAR_MODE_ONCE
+			_dvps[i].render_target_clear_mode = SubViewport.CLEAR_MODE_ONCE
 			_draw_band(i, 0, size.y)
 		_last_sun = sun
 		_blend = 1.0
@@ -340,6 +362,7 @@ func _process(delta: float) -> void:
 		_bake_wind = _wind
 		_last_sun = sun
 	_vps[back].render_target_clear_mode = SubViewport.CLEAR_MODE_NEVER
+	_dvps[back].render_target_clear_mode = SubViewport.CLEAR_MODE_NEVER
 	var q: Array = QUALITY_TABLE[quality]
 	# Rows owed for this frame, capped so a slow frame never causes more work.
 	_row_accum = minf(_row_accum + float(size.y) * minf(delta, 0.05) / float(q[4]), float(q[5]))
@@ -364,11 +387,14 @@ func _draw_band(which: int, first: int, rows: int) -> void:
 	var size := _vps[which].size
 	# Both rects share the material; only one panorama renders per frame
 	# (or both with identical full-height bands).
-	_rects[which].position = Vector2(0, first)
-	_rects[which].size = Vector2(size.x, rows)
-	_mat.set_shader_parameter("band_start", float(first) / float(size.y))
-	_mat.set_shader_parameter("band_height", float(rows) / float(size.y))
+	for r in [_rects[which], _drects[which]]:
+		r.position = Vector2(0, first)
+		r.size = Vector2(size.x, rows)
+	for m in [_mat, _dmat]:
+		m.set_shader_parameter("band_start", float(first) / float(size.y))
+		m.set_shader_parameter("band_height", float(rows) / float(size.y))
 	_vps[which].render_target_update_mode = SubViewport.UPDATE_ONCE
+	_dvps[which].render_target_update_mode = SubViewport.UPDATE_ONCE
 
 
 ## Places the hero tower along a world direction (like SkyMoons.point_at),
@@ -387,7 +413,12 @@ func redraw() -> void:
 
 
 func _push_params() -> void:
-	var m := _mat
+	_push_to(_mat)
+	_push_to(_dmat)
+	_dmat.set_shader_parameter("depth_only", true)
+
+
+func _push_to(m: ShaderMaterial) -> void:
 	var q: Array = QUALITY_TABLE[quality]
 	if _sky:
 		for p in ["day", "dusk", "sun_dir"]:

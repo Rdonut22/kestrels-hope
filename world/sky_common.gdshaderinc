@@ -72,26 +72,80 @@ uniform float clouds_on = 0.0;
 uniform float cloud_pixelate = 1.0;
 
 // How far the wind has carried the clouds (km, x east / y south) since each
-// panorama was drawn, and the cloud layer's height (km): between redraws the
-// panoramas are slid along with the wind, so the clouds glide rather than
-// jump (world/clouds/sky_clouds.gd).
+// panorama was drawn, and each panorama's cloud distances (red: km / 400,
+// green: the finer part; world/clouds/cloud_bake.gdshader depth_only):
+// between redraws every cloud is slid along with the wind by its own
+// distance, so the clouds glide and the next panorama fades in on top of
+// them where they already are (world/clouds/sky_clouds.gd).
 uniform vec2 cloud_shift = vec2(0.0);
 uniform vec2 cloud_shift_prev = vec2(0.0);
-uniform float cloud_layer_km = 2.5;
+uniform sampler2D cloud_depth : filter_nearest, repeat_enable;
+uniform sampler2D cloud_depth_prev : filter_nearest, repeat_enable;
+uniform float cloud_layer_km = 8.0;
 
-// Where in a panorama to look for the cloud now at (az, el), given how far
-// the clouds have drifted since it was drawn.
-vec2 cloud_uv(float az, float el, vec2 shift, vec2 size) {
-	if (dot(shift, shift) > 1e-8 && el > 0.02) {
-		// The spot on the cloud layer in that direction, then where it was.
-		float r = cloud_layer_km / tan(el);
-		vec2 p = vec2(sin(az), -cos(az)) * r - shift;
-		az = atan(p.x, -p.y);
-		el = atan(cloud_layer_km, length(p));
-	}
+vec2 cloud_panorama_uv(float az, float el, vec2 size) {
 	float v = (1.5707963 - el) / (1.5707963 + 0.03);
 	v = clamp(v, 0.5 / size.y, 1.0 - 0.5 / size.y);
 	return vec2(az / 6.2831853 + 0.5, v);
+}
+
+// The cloud's distance (km) stored for a panorama spot, or -1 if clear.
+float cloud_depth_one(sampler2D depth, vec2 uv) {
+	vec4 d = textureLod(depth, uv, 0.0);
+	return d.a > 0.004 ? (d.r + d.g / 255.0) * 400.0 : -1.0;
+}
+
+// The same, or at a cloud's thin fringe (clear in the depth panorama) the
+// nearest cloud's distance a few texels away, so edges move with their cloud.
+float cloud_depth_at(sampler2D depth, vec2 uv) {
+	float d = cloud_depth_one(depth, uv);
+	if (d >= 0.0) {
+		return d;
+	}
+	vec2 px = 1.0 / vec2(textureSize(depth, 0));
+	for (int r = 1; r <= 3; r++) {
+		float best = 1e9;
+		for (int k = 0; k < 8; k++) {
+			vec2 o = vec2(cos(float(k) * 0.785398), sin(float(k) * 0.785398)) * float(r) * 2.0;
+			float e = cloud_depth_one(depth, uv + o * px);
+			if (e >= 0.0) {
+				best = min(best, e);
+			}
+		}
+		if (best < 1e8) {
+			return best;
+		}
+	}
+	return -1.0;
+}
+
+// Where in a panorama to look for the cloud seen now at (az, el), given how
+// far the clouds have drifted since it was drawn: the point that far away
+// in this direction, moved back upwind, seen from here. The distance is
+// read where the cloud was (twice, to settle), or from the layer's height.
+vec2 cloud_uv(float az, float el, vec2 shift, sampler2D depth, vec2 size) {
+	vec2 uv = cloud_panorama_uv(az, el, size);
+	if (dot(shift, shift) < 1e-8) {
+		return uv;
+	}
+	vec3 dir = vec3(sin(az) * cos(el), sin(el), -cos(az) * cos(el));
+	// First guess: the distance of whatever was drawn in this direction (or
+	// the layer's), then refined from where the cloud has come from.
+	float dist = cloud_depth_at(depth, uv);
+	if (dist < 0.0) {
+		dist = cloud_layer_km / max(sin(el), 0.05);
+	}
+	for (int i = 0; i < 2; i++) {
+		vec3 p = dir * dist - vec3(shift.x, 0.0, shift.y);
+		float az_b = atan(p.x, -p.z);
+		float el_b = asin(clamp(p.y / max(length(p), 1e-4), -1.0, 1.0));
+		float d = cloud_depth_at(depth, cloud_panorama_uv(az_b, el_b, size));
+		if (d >= 0.0) {
+			dist = d;
+		}
+	}
+	vec3 p = dir * dist - vec3(shift.x, 0.0, shift.y);
+	return cloud_panorama_uv(atan(p.x, -p.z), asin(clamp(p.y / max(length(p), 1e-4), -1.0, 1.0)), size);
 }
 
 // Cumulus at a direction (azimuth atan(x, -z), elevation), or 0 if none.
@@ -100,9 +154,9 @@ vec4 sky_clouds(float az, float el) {
 		return vec4(0.0);
 	}
 	vec2 size = vec2(textureSize(cloud_tex, 0));
-	vec4 c = textureLod(cloud_tex, cloud_uv(az, el, cloud_shift, size), 0.0);
+	vec4 c = textureLod(cloud_tex, cloud_uv(az, el, cloud_shift, cloud_depth, size), 0.0);
 	if (cloud_blend < 1.0) {
-		c = mix(textureLod(cloud_tex_prev, cloud_uv(az, el, cloud_shift_prev, size), 0.0), c, cloud_blend);
+		c = mix(textureLod(cloud_tex_prev, cloud_uv(az, el, cloud_shift_prev, cloud_depth_prev, size), 0.0), c, cloud_blend);
 	}
 	return vec4(c.rgb * 2.0, c.a);
 }

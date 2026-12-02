@@ -76,6 +76,11 @@ uniform float aerial_strength = 0.75;
 
 // Quality.
 uniform int debug_view = 0;
+// Depth-only: skip the lighting and write the clouds' distance instead
+// (km / DEPTH_RANGE in red, its finer part in green, opacity in alpha), for
+// the sky to slide each cloud by its own distance between redraws.
+uniform bool depth_only = false;
+const float DEPTH_RANGE = 400.0;
 uniform int max_steps = 220;
 uniform int light_steps = 6;
 uniform float fine_step_km = 0.12;
@@ -327,6 +332,14 @@ void fragment() {
 				continue;
 			}
 			empty = 0;
+			if (depth_only) {
+				float tr0 = exp(-d * extinction * fine);
+				dist_w += t * T * (1.0 - tr0);
+				w_sum += T * (1.0 - tr0);
+				T *= tr0;
+				t += fine * (1.0 + t * 0.006);
+				continue;
+			}
 			// Large-scale shadow: other lobes and towers between here and the sun.
 			float od = light_depth(p, lm, centre, r_in, thickness_km) * extinction * light_absorption;
 			float sh = exp(-od) + 0.35 * exp(-od * 0.2);   // + multiple scattering
@@ -376,6 +389,10 @@ void fragment() {
 	}
 
 	float a = 1.0 - T;
+	if (depth_only) {
+		float dd = w_sum > 0.0 ? clamp(dist_w / w_sum / DEPTH_RANGE, 0.0, 0.9999) : 0.0;
+		COLOR = vec4(floor(dd * 255.0) / 255.0, fract(dd * 255.0), 0.0, a);
+	} else {
 	if (w_sum > 0.0) {
 		// Aerial perspective: far clouds melt into the horizon haze.
 		float dist = dist_w / w_sum;
@@ -386,5 +403,6 @@ void fragment() {
 	// Fade the very bottom rows into the horizon.
 	float hf = smoothstep(EL_MIN, 0.01, el);
 	COLOR = vec4(col * 0.5 * hf, a * hf);
+	}
 	}
 }
