@@ -401,8 +401,7 @@ func _sun_dir() -> Vector3:
 	if _clock == null:
 		_clock = get_tree().get_first_node_in_group("day_night")
 	var hour: float = _clock.get("hour") if _clock else 10.0
-	var a := (hour - 6.0) / 12.0 * PI
-	var w := Vector3(cos(a), sin(a) * 0.9, 0.3).normalized()
+	var w: Vector3 = preload("res://world/day_night.gd").sun_towards(hour)
 	return (_interior.global_basis.inverse() * w).normalized()
 
 

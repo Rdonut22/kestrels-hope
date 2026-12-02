@@ -1,14 +1,16 @@
 extends RefCounted
 
-## The coast north of the east forest: where the land ends in sea cliffs.
+## The west coast, beyond the east forest (east_terrain.gd's +x stretch):
+## where the land ends in sea cliffs, and the sun sets over the sea.
 ## One wavy line, edge_z(x), shared by world/east_terrain.gd (the ground
 ## falls away beyond it), tools/build_scenes.gd (no trees or grass beyond
 ## it; the barrier along it) and world/cliffs/cliffs.gd (the rock walls and
 ## the ocean).
 ##
-## Coordinates: the crash site's (x east, z south; heights above its flat
-## ground). The sea is to the north (towards -z). The creek (world/creek/
-## creek_path.gd) reaches the edge at its north end, about x = 240.
+## Coordinates: the crash site's (heights above its flat ground). On the
+## compass (ui/nav_compass) +x is north and -z west: the sea is to the west
+## (towards -z). The creek (world/creek/creek_path.gd) reaches the edge at
+## its -z end, about x = 240.
 
 ## The line's ends (it carries on straight beyond them).
 const X0 := -260.0

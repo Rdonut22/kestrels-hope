@@ -2,7 +2,7 @@
 class_name SeaCliffs
 extends Node3D
 
-## The sea cliffs north of the east forest and the ocean below them: the
+## The sea cliffs on the west coast and the ocean below them: the
 ## user's cliff rock (models/cliff_rock*.glb) stacked in tiers down the drop
 ## along world/cliffs/cliff_line.gd's edge, an ocean to the horizon
 ## (ocean.gdshader), and a barrier just back from the edge so you can walk
@@ -63,7 +63,7 @@ const HALF := Vector3(0.95, 0.8, 0.66)
 @export var seed := 9077
 
 var _ocean_mat: ShaderMaterial
-var _t := 0.0
+var _sky_told := false
 var _env: Environment
 var _fog := Vector2.ZERO   # the scene's own fog (begin, end)
 
@@ -112,17 +112,24 @@ func _ready() -> void:
 		add_child(_barrier())
 
 
-func _process(delta: float) -> void:
+func _process(_delta: float) -> void:
 	_coast_fog()
-	# The ocean's haze follows the time of day's fog colour.
-	_t += delta
-	if _t < 0.5 or _ocean_mat == null:
+	# The ocean mirrors the sky and lies under the same sun.
+	if _ocean_mat == null:
 		return
-	_t = 0.0
 	var w := get_world_3d()
 	var env := w.environment if w else null
-	if env:
-		_ocean_mat.set_shader_parameter("haze", env.fog_light_color)
+	var sky_mat := env.sky.sky_material as ShaderMaterial if env and env.sky else null
+	if sky_mat == null:
+		return
+	if not _sky_told and not Engine.is_editor_hint():
+		_sky_told = true
+		# Below the horizon the sky paints the far sea, matching this one.
+		sky_mat.set_shader_parameter("sea_below", 1.0)
+	for k in [["sun_dir", "sun_dir"], ["top_color", "sky_top"], ["horizon_color", "sky_hor"]]:
+		var v: Variant = sky_mat.get_shader_parameter(k[0])
+		if v != null:
+			_ocean_mat.set_shader_parameter(k[1], v)
 
 
 ## Thin the fog near the coast (and put it back inland).
@@ -201,11 +208,31 @@ func _ocean() -> MeshInstance3D:
 	mi.position = Vector3(400.0, Line.SEA, -234.0 - 2500.0 + 60.0)
 	_ocean_mat = ShaderMaterial.new()
 	_ocean_mat.shader = OCEAN_SHADER
+	_ocean_mat.set_shader_parameter("coast", _coast_map())
+	_ocean_mat.set_shader_parameter("coast_x", COAST_X)
+	_ocean_mat.set_shader_parameter("coast_z0", COAST_Z0)
+	_ocean_mat.set_shader_parameter("coast_z_span", COAST_Z_SPAN)
 	mi.material_override = _ocean_mat
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	# Drawn however far its middle is (it's one big plane).
 	mi.extra_cull_margin = 4000.0
 	return mi
+
+
+## The coast for the ocean's shader (its surf and shallows): the edge's z
+## every 2 m along x, from COAST_X.x to COAST_X.y.
+const COAST_X := Vector2(-1000.0, 1800.0)
+const COAST_Z0 := -400.0
+const COAST_Z_SPAN := 400.0
+
+
+func _coast_map() -> ImageTexture:
+	var n := int((COAST_X.y - COAST_X.x) / 2.0)
+	var img := Image.create(n, 1, false, Image.FORMAT_RF)
+	for i in n:
+		var x := lerpf(COAST_X.x, COAST_X.y, (float(i) + 0.5) / float(n))
+		img.set_pixel(i, 0, Color((Line.edge_z(x) - COAST_Z0) / COAST_Z_SPAN, 0.0, 0.0))
+	return ImageTexture.create_from_image(img)
 
 
 ## The coast's own fine ground: a ribbon along the edge, from STRIP_IN

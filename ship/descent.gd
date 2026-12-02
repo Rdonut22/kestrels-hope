@@ -113,8 +113,7 @@ func _build_world() -> void:
 	_world.top_level = true
 	add_child(_world)
 	# Sun as the crash site has it at HOUR (see world/day_night.gd).
-	var a := (HOUR - 6.0) / 12.0 * PI
-	_to_sun = Vector3(cos(a), sin(a) * 0.9, 0.3).normalized()
+	_to_sun = preload("res://world/day_night.gd").sun_towards(HOUR)
 	_sun = DirectionalLight3D.new()
 	_sun.name = "Sun"
 	_sun.light_color = Color(1.0, 0.95, 0.85)

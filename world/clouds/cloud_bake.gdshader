@@ -93,6 +93,8 @@ float remap01(float v, float lo, float hi) {
 	return clamp((v - lo) / max(hi - lo, 1e-5), 0.0, 1.0);
 }
 
+#include "res://world/atmosphere_sky.gdshaderinc"
+
 vec2 ray_sphere(vec3 ro, vec3 rd, float r) {
 	float b = dot(ro, rd);
 	float c = dot(ro, ro) - r * r;
@@ -281,19 +283,25 @@ void fragment() {
 	float sun_up = smoothstep(-0.2, 0.06, l.y);
 	// Light from just below the horizon still skims the tops at dusk.
 	vec3 lm = normalize(vec3(l.x, max(l.y, 0.08), l.z));
-	// Sunset: deep orange-pink on the tops, warm white by day.
-	vec3 sun_col = mix(vec3(1.0, 0.45, 0.32), vec3(1.0, 0.96, 0.88), smoothstep(-0.02, 0.4, l.y));
-	sun_col *= lit_tint * sun_strength * mix(0.0, 1.0, sun_up);
+	// The sun's light on the tops: warm white by day, rich gold in the
+	// golden hour, orange at sunset; once it has set, the last light
+	// skimming the high tops from below the horizon turns rose and red.
+	vec3 sun_col = atm_sun_colour(l.y) * mix(1.0, 1.35, smoothstep(0.3, 0.02, l.y) * sun_up);
+	sun_col = mix(sun_col, atm_lin(vec3(1.0, 0.45, 0.55)) * 1.8, smoothstep(0.01, -0.08, l.y));
+	sun_col *= lit_tint * sun_strength * sun_up;
 	float night = 1.0 - day;
-	vec3 top = mix(vec3(0.015, 0.025, 0.07), sky_top, day);
-	vec3 hor = mix(vec3(0.04, 0.06, 0.13), sky_horizon, day);
-	hor = mix(hor, vec3(1.0, 0.6, 0.45), dusk * 0.4);
+	// The sky round each cloud (world/atmosphere_sky.gdshaderinc): its
+	// shadows and its haze take that colour.
+	vec3 top = atm_sky(vec3(0.0, 1.0, 0.0), l, sky_top, sky_horizon);
+	vec3 hor = atm_sky(normalize(vec3(rd.x, 0.02, rd.z)), l, sky_top, sky_horizon);
 	// Never darker than the sky behind: faintly moonlit at night.
 	float amb_level = mix(0.22, 1.0, day) * ambient_strength;
 
 	float mu = dot(rd, lm);
 	float phase = mix(1.0, 0.55 * hg(mu, 0.6) + 0.45 * hg(mu, -0.2), 0.5);
 	phase += silver_lining * pow(max(mu, 0.0), 10.0);
+	// Low sun behind a cloud: its thin edges blaze gold.
+	phase += 3.0 * pow(max(mu, 0.0), 24.0) * smoothstep(0.3, 0.05, l.y) * sun_up;
 
 	vec3 col = vec3(0.0);
 	float T = 1.0;
@@ -364,7 +372,7 @@ void fragment() {
 			shadow *= mix(0.9, 1.05, 0.5 + 0.5 * n.y);
 			vec3 amb = shadow * amb_level * mix(shadow_lift, 1.0, 0.5 + 0.5 * sh);
 			// Dusk: the glowing horizon tints the shadows rose and violet.
-			amb = mix(amb, (hor * 0.9 + vec3(0.25, 0.12, 0.25)) * mix(0.6, 1.0, hh), dusk * 0.55);
+			amb = mix(amb, (top * 0.8 + hor * 0.35) * mix(0.55, 0.95, hh), dusk * 0.7);
 			// Night: silvery-blue moonlight instead of black.
 			amb = mix(amb, vec3(0.1, 0.13, 0.22) * mix(0.8, 1.2, 0.5 + 0.5 * n.y) * ambient_strength, night * (1.0 - dusk));
 			// Painterly turn: a band of clear cyan where light gives way to shadow.

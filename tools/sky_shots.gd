@@ -44,12 +44,12 @@ func _run() -> void:
 	var t0 := Time.get_ticks_msec()
 	await _frames(settle)
 	print("settle ms: ", Time.get_ticks_msec() - t0)
-	# name, position, yaw (deg, 0 = north/-Z, 90 = east/+X), pitch (deg)
+	# name, position, yaw (deg, 0 = west/-Z towards the sea, 90 = north/+X), pitch (deg)
 	var views := [
-		["east", Vector3(26, 1.7, 8), 90.0, 12.0],
-		["north", Vector3(26, 1.7, 8), 0.0, 14.0],
-		["west", Vector3(26, 1.7, 8), -90.0, 14.0],
-		["south", Vector3(26, 1.7, 8), 180.0, 14.0],
+		["north", Vector3(26, 1.7, 8), 90.0, 12.0],
+		["west", Vector3(26, 1.7, 8), 0.0, 14.0],
+		["south", Vector3(26, 1.7, 8), -90.0, 14.0],
+		["east", Vector3(26, 1.7, 8), 180.0, 14.0],
 		["up", Vector3(26, 1.7, 8), 30.0, 50.0],
 	]
 	for v in views:

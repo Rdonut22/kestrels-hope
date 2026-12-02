@@ -87,31 +87,60 @@ func _unhandled_input(event: InputEvent) -> void:
 		_apply()
 
 
+## Towards the sun at `h` o'clock: it rises in the east (+Z, inland) at
+## 6:00, passes high in the south (a little towards -X) at noon and sets in
+## the west (-Z), over the sea beyond the cliffs, at 18:00. The compass
+## (ui/nav_compass/nav_compass.gd) reads its north as +X to match.
+static func sun_towards(h: float) -> Vector3:
+	var a := (h - 6.0) / 12.0 * PI
+	return Vector3(-0.35, sin(a) * 0.9, cos(a)).normalized()
+
+
 func _apply() -> void:
-	# Sun rises in the east (+X) at 6:00, peaks at noon, sets at 18:00.
-	var a := (hour - 6.0) / 12.0 * PI
-	var to_sun := Vector3(cos(a), sin(a) * 0.9, 0.3).normalized()
+	var to_sun := sun_towards(hour)
 	var s := to_sun.y
 	var day := smoothstep(-0.12, 0.2, s)
 	var dusk := clampf(1.0 - absf(s - 0.03) / 0.28, 0.0, 1.0)
+	# How far into the golden hour and sunset (0 by day, 1 at sunset), and
+	# how far past it into twilight.
+	var golden := smoothstep(0.32, 0.0, s) * (1.0 - smoothstep(-0.02, -0.12, s))
+	var twilight := smoothstep(0.0, -0.1, s) * (1.0 - smoothstep(-0.1, -0.24, s))
 
 	_sun.basis = Basis.looking_at(-to_sun if s > -0.99 else Vector3.DOWN, Vector3.UP)
-	_sun.light_energy = 1.8 * smoothstep(-0.02, 0.18, s)
-	_sun.light_color = Color(1.0, 0.5, 0.28).lerp(Color(1.0, 0.95, 0.85), smoothstep(0.0, 0.4, s))
+	# Full light until the sun is low; the golden hour still lights the
+	# world strongly, fading only as the sun touches the horizon.
+	_sun.light_energy = 1.8 * smoothstep(-0.025, 0.1, s) * lerpf(1.0, 0.85, golden)
+	# White by day, gold in the golden hour, deep amber-orange at sunset
+	# (the sky's own sun colour, world/atmosphere_sky.gdshaderinc).
+	var sun_col := Color(1.0, 0.45, 0.17).lerp(Color(1.0, 0.74, 0.42), smoothstep(0.0, 0.12, s))
+	sun_col = sun_col.lerp(Color(1.0, 0.95, 0.85), smoothstep(0.12, 0.45, s))
+	_sun.light_color = sun_col
 	_sun.visible = _sun.light_energy > 0.01
 	_moon.light_energy = 0.6 * (1.0 - day)
 	_moon.visible = _moon.light_energy > 0.01
 
+	# Shade lit by the sky: green-grey by day, warm rose-violet at sunset,
+	# blue-violet in twilight, moonlit blue at night.
 	var night_amb := Color(0.24, 0.3, 0.5)
 	var day_amb := Color(0.55, 0.65, 0.55)
-	_env.ambient_light_color = night_amb.lerp(day_amb, day).lerp(Color(0.85, 0.55, 0.45), dusk * 0.5)
+	var amb := night_amb.lerp(day_amb, day)
+	amb = amb.lerp(Color(0.7, 0.5, 0.62), golden * 0.75)
+	amb = amb.lerp(Color(0.38, 0.34, 0.6), twilight * 0.7)
+	_env.ambient_light_color = amb
 	_env.ambient_light_energy = lerpf(0.34, 0.55, day)
+	# The haze: green-blue by day, peach at sunset, mauve in twilight.
 	var night_fog := Color(0.1, 0.13, 0.22)
 	var day_fog := Color(0.52, 0.7, 0.66)
-	_env.fog_light_color = night_fog.lerp(day_fog, day).lerp(Color(0.78, 0.5, 0.42), dusk * 0.7)
+	var fog := night_fog.lerp(day_fog, day)
+	fog = fog.lerp(Color(0.86, 0.6, 0.5), golden * 0.8)
+	fog = fog.lerp(Color(0.36, 0.3, 0.46), twilight * 0.75)
+	_env.fog_light_color = fog
+	# Haze glows towards a low sun.
+	_env.fog_sun_scatter = 0.35 * golden
 
-	var tint := Color(0.4, 0.46, 0.66).lerp(Color(1, 1, 1), day).lerp(Color(1.0, 0.72, 0.58), dusk * 0.5)
-	var fog := _env.fog_light_color
+	var tint := Color(0.4, 0.46, 0.66).lerp(Color(1, 1, 1), day)
+	tint = tint.lerp(Color(1.0, 0.74, 0.56), golden * 0.55)
+	tint = tint.lerp(Color(0.62, 0.52, 0.74), twilight * 0.5)
 	for m in _tinted:
 		m.set_shader_parameter("world_tint", tint)
 		m.set_shader_parameter("night_fill", (1.0 - day) * tree_moonlight)

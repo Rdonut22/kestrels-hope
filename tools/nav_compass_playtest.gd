@@ -33,8 +33,9 @@ func _wait(n: int) -> void:
 
 ## Face a heading (degrees clockwise from north); the camera yaw is the
 ## pivot's (rotating +Y turns -Z towards -X, i.e. west).
+## Turn to a compass heading (north is +X; heading 270, west, is -Z).
 func _face(deg: float, pitch := -0.12) -> void:
-	player.pivot.rotation = Vector3(pitch, -deg_to_rad(deg), 0)
+	player.pivot.rotation = Vector3(pitch, -deg_to_rad(deg + 90.0), 0)
 	player.mesh.rotation.y = player.pivot.rotation.y
 	await _wait(4)
 
@@ -88,7 +89,7 @@ func _run() -> void:
 	var wp := NavWaypoint.new()
 	current_scene.add_child(wp)
 	var c := cam.global_position
-	wp.global_position = c + Vector3(1, 0, -1).normalized() * 40.0
+	wp.global_position = c + Vector3(1, 0, 1).normalized() * 40.0
 	await _wait(2)
 	_check(absf(compass.waypoint_bearing - 45.0) < 2.0, "waypoint bearing NE reads 45 (%.1f)" % compass.waypoint_bearing)
 	_check(compass.is_waypoint_visible(), "waypoint shown when it's ahead")
@@ -106,7 +107,7 @@ func _run() -> void:
 
 	# A fixed position set from code takes priority over NavWaypoint nodes.
 	await _face(270.0)
-	compass.set_waypoint(cam.global_position + Vector3(-30, 0, 0))
+	compass.set_waypoint(cam.global_position + Vector3(0, 0, -30))
 	await _wait(2)
 	_check(absf(compass.waypoint_bearing - 270.0) < 2.0, "set_waypoint(Vector3) tracked (%.1f)" % compass.waypoint_bearing)
 	compass.clear_waypoint()

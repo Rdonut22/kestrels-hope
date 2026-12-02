@@ -22,7 +22,13 @@ uniform float day = 1.0;
 uniform float dusk = 0.0;
 uniform vec3 sun_dir = vec3(0.6, 0.6, 0.3);
 
+// Below the horizon, the far sea mirroring the sky (where the world has a
+// sea: the crash site's west coast, world/cliffs/cliffs.gd); else haze.
+uniform float sea_below = 0.0;
+
 #include "res://world/sky_common.gdshaderinc"
+#include "res://world/atmosphere_sky.gdshaderinc"
+
 
 vec3 rock(float az, float el, vec2 sk, float seed, float haze, float snow_line, vec3 hz) {
 	float tex = noise(vec2(az * 70.0, el * 55.0)) + (hash(vec2(floor(az / pixel), floor(el / pixel))) - 0.5) * 0.3;
@@ -49,31 +55,26 @@ void sky() {
 	float sel = floor(el / pixel) * pixel;
 	vec3 sd = vec3(sin(saz) * cos(sel), sin(sel), -cos(saz) * cos(sel));
 
-	vec3 sun_flat = normalize(vec3(sun_dir.x, 0.0, sun_dir.z) + vec3(0.0001));
-	float toward_sun = 0.5 + 0.5 * dot(normalize(vec3(sd.x, 0.0, sd.z) + vec3(0.0001)), sun_flat);
-	vec3 top = mix(vec3(0.015, 0.025, 0.07), top_color, day);
-	top = mix(top, vec3(0.32, 0.28, 0.52), dusk * 0.55);
-	vec3 hor = mix(vec3(0.04, 0.06, 0.13), horizon_color, day);
-	hor = mix(hor, vec3(1.0, 0.52, 0.32), dusk * (0.45 + 0.55 * toward_sun));
-	vec3 hz = mix(vec3(0.05, 0.07, 0.13), haze_color, day);
-	hz = mix(hz, vec3(0.78, 0.5, 0.44), dusk * 0.7);
-	vec3 col = mix(hor, top, smoothstep(0.0, 0.9, el));
+	vec3 sun = normalize(sun_dir);
+	// The sky's colour, noon to night (world/atmosphere_sky.gdshaderinc).
+	vec3 col = atm_sky(sd, sun, top_color, horizon_color);
+	vec3 hz = atm_sky(normalize(vec3(sd.x, 0.0, sd.z) + vec3(1e-4, 0.0, 0.0)), sun, top_color, horizon_color);
+	hz = mix(hz, haze_color, 0.25 * day * (1.0 - dusk));
 	// Stars.
-	if (day < 0.7 && hash(vec2(floor(saz / pixel), floor(sel / pixel))) > 0.996) {
-		col += vec3(0.9, 0.92, 1.0) * (1.0 - day / 0.7) * hash(vec2(floor(saz / pixel) + 3.0, floor(sel / pixel)));
+	if (day < 0.35 && hash(vec2(floor(saz / pixel), floor(sel / pixel))) > 0.996) {
+		col += vec3(0.9, 0.92, 1.0) * (1.0 - day / 0.35) * hash(vec2(floor(saz / pixel) + 3.0, floor(sel / pixel)));
 	}
-	float sun = distance(d, normalize(sun_dir));
-	vec3 sun_col = mix(vec3(1.0, 0.55, 0.3), vec3(1.0, 0.95, 0.85), smoothstep(0.0, 0.4, sun_dir.y));
+	vec3 disc = atm_sun_disc(d, sun);
 	if (clouds_on > 0.5) {
 		// Towering cumulus (world/clouds/sky_clouds.gd) in front of the sun.
-		col += sun_col * (smoothstep(0.045, 0.035, sun) * 4.0 + smoothstep(0.6, 0.0, sun) * (0.2 + dusk * 0.3)) * step(-0.05, sun_dir.y);
+		col += disc;
 		vec4 cu = sky_clouds_at(az, el, saz, sel);
 		col = col * (1.0 - cu.a) + cu.rgb;
 	} else {
 		vec2 cl = vec2(saz * 1.2, sel * 3.0);
 		vec3 cloud = mix(vec3(1.0), vec3(1.0, 0.68, 0.58), dusk) * mix(0.12, 1.0, day);
 		col = mix(col, cloud, smoothstep(0.55, 0.8, fbm(cl * 2.5 + vec2(TIME * 0.003, 0.0))) * 0.8 * step(0.05, sel));
-		col += sun_col * (smoothstep(0.045, 0.035, sun) * 4.0 + smoothstep(0.6, 0.0, sun) * (0.2 + dusk * 0.3)) * step(-0.05, sun_dir.y);
+		col += disc;
 	}
 
 	vec2 far = skyline(saz, 0.55, 3.0, 0.16, 0.42);
@@ -84,7 +85,9 @@ void sky() {
 		col = rock(saz, sel, far, 3.0, 0.5, 0.3, hz);
 	}
 	if (el < 0.0) {
-		col = hz;
+		// Below the horizon: the far sea (where there's sea; elsewhere the
+		// land and the haze hide it), mirroring this sky.
+		col = sea_below > 0.5 ? atm_far_sea(d, sun, top_color, horizon_color, TIME) : hz;
 	}
 	COLOR = col;
 }

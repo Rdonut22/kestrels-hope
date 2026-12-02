@@ -171,9 +171,11 @@ func _waypoint_position(from: Vector3) -> Variant:
 
 # ------------------------------------------------------------------ update
 
-## Heading of a forward vector in degrees (0 = north/-Z, 90 = east/+X).
+## Heading of a forward vector in degrees: 0 = north (+X), 90 = east (+Z,
+## where the sun rises), 180 = south (-X), 270 = west (-Z: the sea, where it
+## sets; world/day_night.gd sun_towards).
 static func heading_of(v: Vector3) -> float:
-	return fposmod(rad_to_deg(atan2(v.x, -v.z)), 360.0)
+	return fposmod(rad_to_deg(atan2(v.x, -v.z)) - 90.0, 360.0)
 
 
 ## Screen x (reference units) of a heading, relative to the current one.
