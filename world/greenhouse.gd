@@ -37,6 +37,16 @@ const IVY_COLUMN := "res://world/models/greenhouse/ivy_column.res"
 const COLUMNS := [Vector2(7.08, -0.30), Vector2(4.48, 4.08), Vector2(-4.43, 4.42),
 	Vector2(-7.13, -0.67), Vector2(-4.31, -5.58), Vector2(4.56, -5.86)]
 const COLUMN_RADIUS := 1.55
+## A massive old tree (the user's, simplified: world/models/greenhouse/
+## old_tree.res) growing up from the ground floor just inside the rim of the
+## hole, through it, its crown under the dome: where (interior frame, polar:
+## angle in radians, distance from the axis), how tall and how wide (metres).
+const OLD_TREE := "res://world/models/greenhouse/old_tree.res"
+@export var tree_angle := 1.55
+@export var tree_dist := 13.5
+@export var tree_height := 27.0
+@export var tree_width := 18.0
+@export var tree_yaw := 0.0
 ## The floor's undergrowth: shrubs between the columns and the walls, how
 ## many, and the pollen drifting through the whole interior.
 @export var undergrowth := 170
@@ -87,6 +97,7 @@ func _ready() -> void:
 	_build_shafts()
 	_build_butterflies()
 	_build_ivy_columns()
+	_build_old_tree()
 	_build_pollen()
 	_build_undergrowth.call_deferred()
 
@@ -555,7 +566,7 @@ func _build_ivy_columns() -> void:
 	var mat := StandardMaterial3D.new()
 	mat.albedo_texture = load("res://world/models/greenhouse/ivy_column_albedo.jpg")
 	mat.normal_enabled = true
-	mat.normal_texture = load("res://world/models/greenhouse/ivy_column_normal.png")
+	mat.normal_texture = load("res://world/models/greenhouse/ivy_column_normal.jpg")
 	mat.roughness = 0.8
 	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
 	mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
@@ -680,3 +691,46 @@ func _build_undergrowth() -> void:
 		mmi.material_override = mat
 		mmi.visibility_range_end = 90.0
 		_interior.add_child(mmi)
+
+
+## The old tree: up through the floor (its roots spread over it), solid
+## round its trunk.
+func _build_old_tree() -> void:
+	var mesh := load(OLD_TREE) as Mesh
+	if mesh == null:
+		return
+	var mat := StandardMaterial3D.new()
+	mat.albedo_texture = load("res://world/models/greenhouse/old_tree_albedo.jpg")
+	mat.normal_enabled = true
+	mat.normal_texture = load("res://world/models/greenhouse/old_tree_normal.jpg")
+	mat.roughness = 0.85
+	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+	var box := mesh.get_aabb()
+	var sy := tree_height / box.size.y
+	var sxz := tree_width / maxf(box.size.x, box.size.z)
+	var floor_y: float = _L.get("floor_y", 2.0)
+	var at := Vector3(cos(tree_angle) * tree_dist, 0.0, sin(tree_angle) * tree_dist)
+	# Its trunk's foot (the centre of the model's base) on the floor, a little
+	# sunk so the roots come out of it.
+	var foot := Vector3(box.get_center().x, box.position.y, box.get_center().z)
+	var basis := Basis(Vector3.UP, tree_angle + PI + tree_yaw).scaled(Vector3(sxz, sy, sxz))
+	var origin := Vector3(at.x, floor_y - 0.4, at.z) - basis * foot
+	var mi := MeshInstance3D.new()
+	mi.name = "OldTree"
+	mi.mesh = mesh
+	mi.material_override = mat
+	mi.transform = Transform3D(basis, origin)
+	mi.visibility_range_end = 220.0
+	_interior.add_child(mi)
+	# Solid trunk.
+	var body := StaticBody3D.new()
+	body.name = "OldTreeBody"
+	var cs := CollisionShape3D.new()
+	var cap := CylinderShape3D.new()
+	cap.radius = 0.11 * sxz
+	cap.height = 10.0
+	cs.shape = cap
+	cs.position = Vector3(at.x, floor_y + 5.0, at.z)
+	body.add_child(cs)
+	_interior.add_child(body)
