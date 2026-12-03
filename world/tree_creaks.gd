@@ -9,8 +9,8 @@ const STREAM := preload("res://audio/tree_creak.ogg")
 ## The pitches a creak can play at.
 const PITCHES := [0.62, 0.74, 0.86, 1.0, 1.12]
 ## Seconds between creaks.
-@export var gap_min := 14.0
-@export var gap_max := 40.0
+@export var gap_min := 60.0
+@export var gap_max := 150.0
 @export var distance_min := 70.0
 @export var distance_max := 140.0
 @export var volume_db := -2.0
@@ -26,7 +26,7 @@ var _rng := RandomNumberGenerator.new()
 
 func _ready() -> void:
 	_rng.randomize()
-	_wait = _rng.randf_range(gap_min * 0.5, gap_max)
+	_wait = _rng.randf_range(gap_min * 0.4, gap_max * 0.6)
 	# Two voices, so a creak can still be fading when the next one starts.
 	for i in 2:
 		var v := AudioStreamPlayer3D.new()
