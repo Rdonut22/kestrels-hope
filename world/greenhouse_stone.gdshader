@@ -33,6 +33,10 @@ uniform vec3 lichen_gold : source_color = vec3(0.72, 0.62, 0.3);
 // The blocks (metres): course height, block length.
 uniform float course = 1.6;
 uniform float block_len = 2.6;
+// Real moss (cut from the user's mossy stump scan, made to tile) and how
+// many metres one tile of it covers.
+uniform sampler2D moss_tex : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform float moss_tile = 1.2;
 // How overgrown (0 clean .. 1 very).
 uniform float overgrowth = 1.0;
 
@@ -91,81 +95,175 @@ void vertex() {
 	wnrm = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
 }
 
-void fragment() {
-	vec3 n = normalize(wnrm);
-	vec2 rel = wpos.xz - centre;
-	float rad = max(length(rel), 0.01);
-	vec2 radial = rel / rad;
-	vec2 tang = vec2(-radial.y, radial.x);
-	float ang = atan(rel.y, rel.x);
-	// The surface's own 2D coordinates (metres), by which way it faces: out
-	// from the axis (along the curve, up), along the walls (in, up), or up
-	// (along the curve, in).
-	float wr = abs(dot(n.xz, radial));
-	float wt = abs(dot(n.xz, tang));
-	float wy = abs(n.y);
-	vec2 uv;
-	if (wy > max(wr, wt)) {
-		uv = vec2(ang * rad, rad);
-	} else if (wr >= wt) {
-		uv = vec2(ang * rad, wpos.y);
-	} else {
-		uv = vec2(rad + 31.0, wpos.y);
-	}
+// The stone at uv (metres, on the surface): its colour before the moss, and
+// the masks the moss and the relief need.
+struct Stone {
+	vec3 c;
+	float joint;
+	float crack;
+	float arris;
+	float grain;
+	float pits;
+	float streaks;
+	float fine;
+	float clump;
+	float patches;
+	vec3 moss;
+};
 
+Stone stone_at(vec2 uv, vec2 ddx, vec2 ddy, float wy) {
+	Stone s;
 	// The blocks: fine joints, faint, wandering, lost in places.
 	vec2 b = blocks(uv, block_len, course);
 	float seam_lost = smoothstep(0.45, 0.7, fbm(uv * 0.35 + 11.0, 3));
 	float wob = (fbm(uv * 3.0, 3) - 0.5) * 0.03;
-	float joint = (1.0 - smoothstep(0.004, 0.022, b.x + wob)) * (1.0 - seam_lost * 0.85);
-	float arris = 1.0 - smoothstep(0.0, 0.07, b.x + wob);
+	s.joint = (1.0 - smoothstep(0.004, 0.022, b.x + wob)) * (1.0 - seam_lost * 0.85);
+	s.arris = 1.0 - smoothstep(0.0, 0.07, b.x + wob);
 
 	// The stone: mottled at several scales, bedded (faint layers along the
 	// courses), grained and pitted.
 	float mottle = fbm(uv * 0.45 + b.y * 7.0, 4);
 	float cloud = fbm(uv * 1.7 + 3.3, 4);
 	float bed = fbm(vec2(uv.x * 0.15, uv.y * 4.5) + b.y * 3.0, 3);
-	float grain = fbm(uv * 14.0, 3);
-	float pits = smoothstep(0.72, 0.86, noise(uv * 38.0)) * smoothstep(0.4, 0.7, fbm(uv * 2.0 + 9.0, 2));
+	s.grain = fbm(uv * 14.0, 3);
+	s.pits = smoothstep(0.72, 0.86, noise(uv * 38.0)) * smoothstep(0.4, 0.7, fbm(uv * 2.0 + 9.0, 2));
 	vec3 c = mix(stone, stone_warm, smoothstep(0.35, 0.75, mottle) * 0.8);
 	c = mix(c, stone_grey, smoothstep(0.55, 0.85, cloud) * 0.6);
-	c *= 0.9 + 0.12 * (bed - 0.5) * 2.0;
-	c *= 0.93 + 0.14 * grain;
-	c *= 1.0 - 0.35 * pits;
+	c *= 0.95 + 0.05 * (bed - 0.5) * 2.0;
+	c *= 0.93 + 0.14 * s.grain;
+	c *= 1.0 - 0.35 * s.pits;
 	// Each block a touch different (quarried from different beds).
 	c *= 0.94 + 0.12 * b.y;
 	// Weathering: rain runs down from every ledge and the top in long soft
 	// streaks; grime in broad patches.
 	float runs = fbm(vec2(uv.x * 1.4, uv.y * 0.08), 4);
-	float streaks = smoothstep(0.45, 0.85, runs) * smoothstep(0.25, 0.0, wy);
-	c = mix(c, stain, streaks * 0.45);
+	s.streaks = smoothstep(0.45, 0.85, runs) * smoothstep(0.25, 0.0, wy);
+	c = mix(c, stain, s.streaks * 0.45);
 	float grime = fbm(uv * 0.25 + 50.0, 3);
 	c = mix(c, c * 0.62, smoothstep(0.5, 0.8, grime) * 0.6);
 	// Cracks: fine dark lines across some blocks.
-	float crack = smoothstep(0.93, 0.985, ridge(uv * 0.9 + b.y * 17.0)) * step(0.55, hash(vec2(b.y, 1.9)));
-	c *= 1.0 - 0.55 * crack;
-	c = mix(c, c * 0.55, joint * 0.8);
-	c *= 1.0 - 0.12 * arris;
+	s.crack = smoothstep(0.93, 0.985, ridge(uv * 0.9 + b.y * 17.0)) * step(0.55, hash(vec2(b.y, 1.9)));
+	c *= 1.0 - 0.55 * s.crack;
+	c = mix(c, c * 0.55, s.joint * 0.8);
+	c *= 1.0 - 0.12 * s.arris;
 	// Lichen: crusty rosettes, pale grey-green and a few gold.
 	float lpatch = fbm(uv * 0.8 + 70.0, 3);
 	float lspots = smoothstep(0.55, 0.62, fbm(uv * 6.0 + 20.0, 3));
 	float lic = smoothstep(0.6, 0.72, lpatch) * lspots;
-	c = mix(c, mix(lichen_pale, lichen_gold, step(0.8, fbm(uv * 1.3 + 90.0, 2))), lic * 0.7);
+	s.c = mix(c, mix(lichen_pale, lichen_gold, step(0.8, fbm(uv * 1.3 + 90.0, 2))), lic * 0.7);
+	s.fine = fbm(uv * 9.0 + 4.0, 3);
+	s.clump = fbm(uv * 1.1 + 12.0, 4);
+	// Patches of moss anywhere, big and small, whichever way it faces.
+	float edge = (fbm(uv * 4.0 + 7.0, 3) - 0.5) * 0.3;
+	s.patches = max(smoothstep(0.48, 0.6, fbm(uv * 0.16 + 33.0, 3) + edge),
+		smoothstep(0.58, 0.68, fbm(uv * 0.6 + 41.0, 3) + edge) * 0.9);
+	// The moss: two samples of the tile at different sizes and angles,
+	// mixed in drifts so it never repeats in a grid.
+	vec2 mu = uv / moss_tile;
+	// (Gradients from outside the branches in fragment(): derivatives taken
+	// inside them are undefined, and the mipmaps go wrong.)
+	mat2 rot = mat2(vec2(0.8, 0.6), vec2(-0.6, 0.8)) * 0.43;
+	vec3 m1 = textureGrad(moss_tex, mu, ddx / moss_tile, ddy / moss_tile).rgb;
+	vec3 m2 = textureGrad(moss_tex, rot * mu + 0.37, rot * ddx / moss_tile, rot * ddy / moss_tile).rgb;
+	s.moss = mix(m1, m2, smoothstep(0.3, 0.7, s.clump));
+	return s;
+}
+
+void add_stone(inout Stone acc, Stone s, float w) {
+	acc.c += s.c * w;
+	acc.joint += s.joint * w;
+	acc.crack += s.crack * w;
+	acc.arris += s.arris * w;
+	acc.grain += s.grain * w;
+	acc.pits += s.pits * w;
+	acc.streaks += s.streaks * w;
+	acc.fine += s.fine * w;
+	acc.clump += s.clump * w;
+	acc.patches += s.patches * w;
+	acc.moss += s.moss * w;
+}
+
+void fragment() {
+	// Which way the surface really faces: from the triangle itself, not the
+	// model's vertex normals (which point sideways across some of its floors
+	// and would stretch the stone into stripes there). Turned to agree with
+	// the vertex normal, so up is up.
+	vec3 gn = normalize(cross(dFdx(wpos), dFdy(wpos)));
+	vec3 vn = normalize(wnrm);
+	vec3 n = dot(gn, vn) < 0.0 ? -gn : gn;
+	if (abs(dot(gn, vn)) < 0.3) {
+		n = gn * sign(gn.y + 1e-4);
+	}
+	vec2 rel = wpos.xz - centre;
+	float rad = max(length(rel), 0.01);
+	vec2 radial = rel / rad;
+	vec2 tang = vec2(-radial.y, radial.x);
+	float ang = atan(rel.y, rel.x);
+	// The stone laid on the surface three ways, by which way it faces (out
+	// from the axis: along the curve and up; along the walls: in and up; up:
+	// along the curve and in), blended where it turns between them so it
+	// never smears across a slope.
+	vec3 w = pow(vec3(abs(dot(n.xz, radial)), abs(dot(n.xz, tang)), abs(n.y)), vec3(4.0));
+	w /= max(w.x + w.y + w.z, 1e-4);
+	float wy = abs(n.y);
+	Stone st;
+	st.c = vec3(0.0);
+	st.joint = 0.0; st.crack = 0.0; st.arris = 0.0; st.grain = 0.0; st.pits = 0.0;
+	st.streaks = 0.0; st.fine = 0.0; st.clump = 0.0; st.patches = 0.0;
+	st.moss = vec3(0.0);
+	vec2 uv_r = vec2(ang * rad, wpos.y);
+	vec2 uv_t = vec2(rad + 31.0, wpos.y);
+	vec2 uv_y = vec2(ang * rad, rad);
+	// The angle wraps round behind the axis: take its gradient from the
+	// position instead, so there's no seam.
+	vec2 dpx = dFdx(wpos.xz);
+	vec2 dpy = dFdy(wpos.xz);
+	float dax = dot(dpx, tang);
+	float day = dot(dpy, tang);
+	float drx = dot(dpx, radial);
+	float dry = dot(dpy, radial);
+	float dyx = dFdx(wpos.y);
+	float dyy = dFdy(wpos.y);
+	if (w.x > 0.02) {
+		add_stone(st, stone_at(uv_r, vec2(dax, dyx), vec2(day, dyy), wy), w.x);
+	}
+	if (w.y > 0.02) {
+		add_stone(st, stone_at(uv_t, vec2(drx, dyx), vec2(dry, dyy), wy), w.y);
+	}
+	if (w.z > 0.02) {
+		add_stone(st, stone_at(uv_y, vec2(dax, drx), vec2(day, dry), wy), w.z);
+	}
+	float wsum = (w.x > 0.02 ? w.x : 0.0) + (w.y > 0.02 ? w.y : 0.0) + (w.z > 0.02 ? w.z : 0.0);
+	float inv = 1.0 / max(wsum, 1e-4);
+	vec3 c = st.c * inv;
+	float joint = st.joint * inv;
+	float crack = st.crack * inv;
+	float arris = st.arris * inv;
+	float grain = st.grain * inv;
+	float pits = st.pits * inv;
+	float streaks = st.streaks * inv;
+	float fine = st.fine * inv;
+	float clump = st.clump * inv;
+	float patches = st.patches * inv;
+	vec3 mtex = st.moss * inv;
 
 	// Moss: thick along every ledge and on top of things, in the joints and
 	// cracks, rising from the damp foot of the walls, in patches where the
 	// water runs.
 	float up = smoothstep(0.3, 0.75, n.y);
 	float damp = 1.0 - smoothstep(0.3, 5.0, wpos.y - ground_y);
-	float fine = fbm(uv * 9.0 + 4.0, 3);
-	float clump = fbm(uv * 1.1 + 12.0, 4);
-	float moss = max(up * 0.95, damp * 0.85);
+	float moss = max(up * 0.8, damp * 0.85);
 	moss = max(moss, max(joint, crack) * 0.8 * smoothstep(0.35, 0.6, clump));
 	moss = max(moss, streaks * smoothstep(0.55, 0.75, clump) * 0.8);
-	moss *= smoothstep(0.2, 0.55, clump * 0.7 + fine * 0.5 + moss * 0.25);
+	moss = max(moss, patches);
+	// Ragged edges, eaten into by the fine noise.
+	moss *= smoothstep(0.2, 0.5, clump * 0.6 + fine * 0.5 + moss * 0.3);
 	moss = clamp(moss * overgrowth * 1.1, 0.0, 1.0);
-	vec3 mc = mix(moss_dark, moss_light, smoothstep(0.3, 0.8, fine) * 0.8 + up * 0.2);
-	mc *= 0.75 + 0.5 * fbm(uv * 25.0, 2);
+	// The photo's moss, a touch darker and duller in the shade of the walls,
+	// thinning to the old dark moss at its edges.
+	float mlum = dot(mtex, vec3(0.3, 0.59, 0.11));
+	vec3 mc = mtex * mix(0.85, 1.0, up);
+	mc = mix(mix(moss_dark, c, 0.4), mc, smoothstep(0.05, 0.4, moss));
 	c = mix(c, mc, moss);
 
 	// Keep the model's glass, gold lights and red emblems.
@@ -184,7 +282,7 @@ void fragment() {
 
 	// Relief: the worn arrises and joints, the cracks, the grain and pits,
 	// the moss standing proud (screen-space bump).
-	float height = -arris * 0.5 - joint * 0.6 - crack * 0.5 + grain * 0.35 - pits * 0.4 + moss * fine * 0.8;
+	float height = -arris * 0.5 - joint * 0.6 - crack * 0.5 + grain * 0.35 - pits * 0.4 + moss * (0.4 + mlum * 2.2);
 	vec3 dpdx = dFdx(VERTEX);
 	vec3 dpdy = dFdy(VERTEX);
 	float dhx = dFdx(height);

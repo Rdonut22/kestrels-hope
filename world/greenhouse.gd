@@ -42,14 +42,17 @@ const COLUMN_RADIUS := 1.55
 ## hole, through it, its crown under the dome: where (interior frame, polar:
 ## angle in radians, distance from the axis), how tall and how wide (metres).
 const OLD_TREE := "res://world/models/greenhouse/old_tree.res"
-@export var tree_angle := 1.55
-@export var tree_dist := 13.5
+@export var tree_angle := 0.4
+@export var tree_dist := 14.0
 @export var tree_height := 31.0
-@export var tree_width := 26.0
+@export var tree_width := 34.0
 @export var tree_yaw := 0.0
 ## The floor's undergrowth: shrubs between the columns and the walls, how
 ## many, and the pollen drifting through the whole interior.
 @export var undergrowth := 170
+## Mossy old stumps and fallen logs on the floor (the user's scan).
+@export var stumps := 9
+const STUMP := "res://world/models/greenhouse/mossy_stump.res"
 @export var pollen := 700
 @export var ivy_vines := 120
 @export var ivy_inside := 30
@@ -57,9 +60,9 @@ const OLD_TREE := "res://world/models/greenhouse/old_tree.res"
 
 ## How many light shafts (the largest gaps in the glass), how wide they
 ## look relative to their gap, and how bright.
-@export var shaft_count := 9
+@export var shaft_count := 14
 @export var shaft_width := 0.75
-@export_range(0.0, 1.0) var shaft_strength := 0.16
+@export_range(0.0, 1.0) var shaft_strength := 0.3
 @export var butterfly_count := 14
 const RAIL_HEIGHT := 1.05
 const STAIR_THICK := 0.32
@@ -71,6 +74,7 @@ var _model_mat: ShaderMaterial
 var _iron: StandardMaterial3D
 var _shafts: Array = []   # [MeshInstance3D, CPUParticles3D, gap point, outward normal, size]
 var _shaft_mat: ShaderMaterial
+var _glow: Array = []   # the warm fill lights: [OmniLight3D, full energy]
 var _clock: Node
 var _t := 0.0
 
@@ -95,11 +99,13 @@ func _ready() -> void:
 	_build_stairs()
 	_build_railings()
 	_build_shafts()
+	_build_glow()
 	_build_butterflies()
 	_build_ivy_columns()
 	_build_old_tree()
 	_build_pollen()
 	_build_undergrowth.call_deferred()
+	_build_stumps.call_deferred()
 
 
 # ------------------------------------------------------------------ helpers
@@ -121,6 +127,7 @@ func _make_stone() -> void:
 	_model_mat.shader = STONE_SHADER
 	_model_mat.set_shader_parameter("baked_albedo", MATERIAL.albedo_texture)
 	_model_mat.set_shader_parameter("baked_normal", MATERIAL.normal_texture)
+	_model_mat.set_shader_parameter("moss_tex", load("res://world/models/greenhouse/moss_albedo.jpg"))
 	var c := box.get_center()
 	_model_mat.set_shader_parameter("centre", Vector2(c.x, c.z))
 	# The model sits sunk into the ground (build_scenes GREENHOUSE_SINK).
@@ -425,13 +432,13 @@ func _build_shafts() -> void:
 	_shaft_mat.shader = load("res://world/light_shaft.gdshader")
 	var gaps: Array = _L.get("gaps", [])
 	var dust_mesh := QuadMesh.new()
-	dust_mesh.size = Vector2(0.035, 0.035)
+	dust_mesh.size = Vector2(0.045, 0.045)
 	var dust_mat := StandardMaterial3D.new()
 	dust_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	dust_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	dust_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
 	dust_mat.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
-	dust_mat.albedo_color = Color(1.0, 0.92, 0.75, 0.55)
+	dust_mat.albedo_color = Color(1.0, 0.9, 0.7, 0.85)
 	dust_mesh.material = dust_mat
 	for i in mini(shaft_count, gaps.size()):
 		var g: Dictionary = gaps[i]
@@ -455,7 +462,7 @@ func _build_shafts() -> void:
 		var dust := CPUParticles3D.new()
 		dust.name = "Dust%d" % i
 		dust.mesh = dust_mesh
-		dust.amount = 36
+		dust.amount = 90
 		dust.lifetime = 9.0
 		dust.preprocess = 9.0
 		dust.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
@@ -468,6 +475,33 @@ func _build_shafts() -> void:
 		_interior.add_child(dust)
 		_shafts.append([mi, dust, p, nrm, size])
 	_update_shafts.call_deferred()
+
+
+## Sunlight bouncing round inside off the pale stone and the leaves: a few
+## soft warm lights (no shadows) under the dome and over the floor, fading
+## with the daylight like the shafts.
+@export_range(0.0, 3.0) var glow_strength := 1.0
+func _build_glow() -> void:
+	var floor_y: float = _L.get("floor_y", 2.0)
+	var spots := [[Vector3(0, floor_y + 26.0, 0), 30.0, 1.1, Color(1.0, 0.88, 0.66)],
+		[Vector3(0, floor_y + 6.0, 13.0), 16.0, 0.55, Color(1.0, 0.9, 0.7)],
+		[Vector3(11.0, floor_y + 6.0, -7.0), 16.0, 0.55, Color(1.0, 0.9, 0.7)],
+		[Vector3(-11.0, floor_y + 6.0, -6.0), 16.0, 0.55, Color(1.0, 0.9, 0.7)]]
+	for i in spots.size():
+		var sp: Array = spots[i]
+		var l := OmniLight3D.new()
+		l.name = "Glow%d" % i
+		l.position = sp[0]
+		l.omni_range = sp[1]
+		l.omni_attenuation = 0.8
+		l.light_color = sp[3]
+		l.shadow_enabled = false
+		l.light_specular = 0.1
+		l.distance_fade_enabled = true
+		l.distance_fade_begin = 110.0
+		l.distance_fade_length = 30.0
+		_interior.add_child(l)
+		_glow.append([l, float(sp[2]) * glow_strength])
 
 
 func _sun_dir() -> Vector3:
@@ -485,6 +519,9 @@ func _update_shafts() -> void:
 	var sun := _sun_dir()
 	var day := smoothstep(0.05, 0.3, sun.y)
 	_shaft_mat.set_shader_parameter("strength", shaft_strength * day)
+	for g in _glow:
+		(g[0] as OmniLight3D).light_energy = g[1] * day
+		(g[0] as OmniLight3D).visible = day > 0.01
 	var space := get_world_3d().direct_space_state
 	var to_world := _interior.global_transform
 	var sc: float = _L["scale"]
@@ -603,7 +640,7 @@ func _build_pollen() -> void:
 	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
 	m.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
-	m.albedo_color = Color(1.0, 0.95, 0.75, 0.5)
+	m.albedo_color = Color(1.0, 0.93, 0.72, 0.6)
 	q.material = m
 	var p := CPUParticles3D.new()
 	p.name = "Pollen"
@@ -695,6 +732,75 @@ func _build_undergrowth() -> void:
 		mmi.material_override = mat
 		mmi.visibility_range_end = 90.0
 		_interior.add_child(mmi)
+
+
+func _build_stumps() -> void:
+	var mesh := load(STUMP) as Mesh
+	if stumps <= 0 or mesh == null:
+		return
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	var mat := StandardMaterial3D.new()
+	mat.albedo_texture = load("res://world/models/greenhouse/mossy_stump_albedo.jpg")
+	mat.normal_enabled = true
+	mat.normal_texture = load("res://world/models/greenhouse/mossy_stump_normal.jpg")
+	mat.roughness = 0.95
+	mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+	var space := get_world_3d().direct_space_state
+	var body := get_node_or_null("Body") as CollisionObject3D
+	var box := mesh.get_aabb()
+	var stair: Dictionary = _L.get("stair", {})
+	var floor_y: float = _L.get("floor_y", 2.0)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 2718
+	var list: Array[Transform3D] = []
+	var tries := 0
+	while list.size() < stumps and tries < stumps * 20:
+		tries += 1
+		var a := rng.randf() * TAU
+		var r := rng.randf_range(10.0, 18.5)
+		if not stair.is_empty() and r > 17.0 and _in_notch(a, float(stair["start"]) - 0.15, float(stair["end"]) + 0.05):
+			continue
+		var at := Vector2(cos(a), sin(a)) * r
+		var clear := true
+		for t in list:
+			if Vector2(t.origin.x, t.origin.z).distance_to(at) < 5.0:
+				clear = false
+		for c in COLUMNS:
+			if (c as Vector2).distance_to(at) < COLUMN_RADIUS + 2.5:
+				clear = false
+		if not clear:
+			continue
+		var top := _interior.to_global(Vector3(at.x, floor_y + 6.0, at.y))
+		var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(top, top - Vector3(0, 8.0, 0)))
+		if hit.is_empty() or (body and hit["collider"] != body):
+			continue
+		var sc := rng.randf_range(1.4, 2.4)
+		var basis := Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * sc)
+		# Sunk a little so it sits in the floor, not on it.
+		var pos := _interior.to_local(hit["position"]) - basis * Vector3(box.get_center().x, box.position.y, box.get_center().z) - Vector3(0, 0.12 * sc, 0)
+		list.append(Transform3D(basis, pos))
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.mesh = mesh
+	mm.instance_count = list.size()
+	var solid := StaticBody3D.new()
+	solid.name = "StumpsBody"
+	for i in list.size():
+		mm.set_instance_transform(i, list[i])
+		var cs := CollisionShape3D.new()
+		var shape := BoxShape3D.new()
+		shape.size = box.size * Vector3(0.8, 0.9, 0.85)
+		cs.shape = shape
+		cs.transform = list[i] * Transform3D(Basis(), box.get_center())
+		solid.add_child(cs)
+	var mmi := MultiMeshInstance3D.new()
+	mmi.name = "Stumps"
+	mmi.multimesh = mm
+	mmi.material_override = mat
+	mmi.visibility_range_end = 110.0
+	_interior.add_child(mmi)
+	_interior.add_child(solid)
 
 
 ## The old tree: up through the floor (its roots spread over it), solid
