@@ -198,7 +198,7 @@ void fragment() {
 	vec3 grad = sign(det) * (dhx * r1 + dhy * r2);
 	NORMAL = normalize(abs(det) * nn - grad * 0.012 * (1.0 - keep));
 	NORMAL_MAP = texture(baked_normal, UV).rgb;
-	NORMAL_MAP_DEPTH = 0.5 * baked_strength;
+	NORMAL_MAP_DEPTH = 0.15 * baked_strength;
 	AO = 1.0 - 0.4 * max(joint, crack);
 	AO_LIGHT_AFFECT = 0.3;
 }
