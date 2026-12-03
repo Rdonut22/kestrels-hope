@@ -21,6 +21,9 @@ const WATER_TOP := 0.8
 const WATER_END := 0.15
 ## How far below the water the bed is.
 const DEPTH := 0.5
+## How far the water (world/creek/creek.gd) stands above water(s), so it
+## fills the whole bed and its stones sit just under the surface.
+const RAISE := 0.15
 ## The channel: a flat bed out to BED_HALF from the centre line, its banks
 ## easing up to the ground by BANK_OUT.
 const BED_HALF := 2.5
@@ -77,6 +80,15 @@ static func at(s: float) -> Array:
 ## The water's height `s` metres downstream.
 static func water(s: float) -> float:
 	return lerpf(WATER_TOP, WATER_END, clampf(s / length(), 0.0, 1.0))
+
+
+## How far `p` (a point in the crash site's coordinates: feet, say) is under
+## the creek's surface; 0 out of the water.
+static func wade_depth(p: Vector3) -> float:
+	if not near(p.x, p.z):
+		return 0.0
+	var n := nearest(p.x, p.z)
+	return maxf(0.0, water(n[1]) + RAISE - p.y)
 
 
 ## The ground at (x, z) with the channel cut into it: `h` is the ground

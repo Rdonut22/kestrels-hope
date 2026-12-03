@@ -1,6 +1,7 @@
 extends CharacterBody3D
 
 const SPEED = 5.0
+const CreekPath := preload("res://world/creek/creek_path.gd")
 const WALK_SPEED = 1.4
 const JUMP_VELOCITY = 4.5
 const MOUSE_SENSITIVITY = 0.003
@@ -18,6 +19,12 @@ var held_book := "":
 var current_target: Interactable
 var _target_usable := false
 var _steps: AudioStreamPlayer
+## Wading the creek: a splash on each step, and a soft swish while moving
+## (audio/steps/wade_*.ogg); how deep the water is round his feet.
+var _wade_steps: AudioStreamPlayer
+var _wade_loop: AudioStreamPlayer
+var _wade := 0.0
+var _creek: Node3D
 var _floor: Object
 var _seat: Node3D  # couch seat we're sitting on, if any
 var _sit_cam: Camera3D
@@ -262,6 +269,7 @@ func _physics_process(delta: float) -> void:
 
 	if not is_on_floor():
 		velocity += get_gravity() * delta
+	_wading(delta)
 
 	var input_dir := Vector2.ZERO if busy else Input.get_vector("move_left", "move_right", "move_forward", "move_back")
 	var direction := pivot.global_transform.basis * Vector3(input_dir.x, 0, input_dir.y)
@@ -285,6 +293,8 @@ func _physics_process(delta: float) -> void:
 		# Shift to walk instead of run.
 		var speed := WALK_SPEED if Input.is_action_pressed("walk") else SPEED
 		speed *= Game.state().modifier("move_speed")   # food and drink (game_state.gd)
+		# Wading the creek: slower the deeper it is (half speed at thigh deep).
+		speed *= lerpf(1.0, 0.5, smoothstep(0.05, 0.6, _wade))
 		velocity.x = direction.x * speed
 		velocity.z = direction.z * speed
 		mesh.rotation.y = lerp_angle(mesh.rotation.y, atan2(-direction.x, -direction.z), 10 * delta)
@@ -434,6 +444,20 @@ func _setup_footsteps() -> void:
 	_steps = AudioStreamPlayer.new()
 	_steps.stream = random
 	add_child(_steps)
+	var splash := AudioStreamRandomizer.new()
+	splash.random_pitch = 1.1
+	splash.random_volume_offset_db = 2.0
+	for i in 4:
+		splash.add_stream(i, load("res://audio/steps/wade_%d.ogg" % (i + 1)))
+	_wade_steps = AudioStreamPlayer.new()
+	_wade_steps.stream = splash
+	add_child(_wade_steps)
+	var swish := (load("res://audio/steps/wade_loop.ogg") as AudioStreamOggVorbis).duplicate() as AudioStreamOggVorbis
+	swish.loop = true
+	_wade_loop = AudioStreamPlayer.new()
+	_wade_loop.stream = swish
+	_wade_loop.volume_db = -60.0
+	add_child(_wade_loop)
 	if mesh.has_signal("footstep"):
 		mesh.footstep.connect(_on_footstep)
 
@@ -452,7 +476,38 @@ func _ground_below() -> Object:
 	return _floor
 
 
+## How deep Gana stands in the creek, and the swish of the water round his
+## legs while he moves through it (louder the faster and deeper).
+func _wading(delta: float) -> void:
+	_wade = _creek_depth()
+	if _wade_loop == null:
+		return
+	var moving := Vector2(velocity.x, velocity.z).length()
+	var loud := smoothstep(0.05, 0.3, _wade) * smoothstep(0.3, 2.5, moving)
+	var target := lerpf(-40.0, -9.0, loud)
+	_wade_loop.volume_db = move_toward(_wade_loop.volume_db, target, 60.0 * delta)
+	if loud > 0.0 and not _wade_loop.playing:
+		_wade_loop.play()
+	elif loud == 0.0 and _wade_loop.playing and _wade_loop.volume_db <= -39.0:
+		_wade_loop.stop()
+
+
+## How deep the creek (world/creek/creek.gd, in the "creek" group) is round
+## Gana's feet (1 m below his capsule's centre); 0 where there's no creek.
+func _creek_depth() -> float:
+	if _creek == null or not is_instance_valid(_creek):
+		_creek = get_tree().get_first_node_in_group("creek") as Node3D
+		if _creek == null:
+			return 0.0
+	return CreekPath.wade_depth(_creek.to_local(global_position - Vector3(0.0, 1.0, 0.0)))
+
+
 func _on_footstep() -> void:
+	if _wade > 0.08 and _wade_steps:
+		var running := Vector2(velocity.x, velocity.z).length() > SPEED * 0.4
+		_wade_steps.volume_db = (-4.0 if running else -9.0) + lerpf(-4.0, 0.0, smoothstep(0.08, 0.5, _wade))
+		_wade_steps.play()
+		return
 	if _floor is Node and (_floor as Node).is_in_group("grass_surface"):
 		var running := Vector2(velocity.x, velocity.z).length() > SPEED * 0.55
 		_steps.volume_db = -6.0 if running else -11.0
@@ -602,6 +657,8 @@ func stop_cooking() -> void:
 func mount(bike: Node3D, _instant := false) -> void:
 	_bike = bike
 	velocity = Vector3.ZERO
+	if _wade_loop:
+		_wade_loop.stop()
 	mesh.set_move(0.0)
 	mesh.visible = false
 	($CollisionShape3D as CollisionShape3D).disabled = true

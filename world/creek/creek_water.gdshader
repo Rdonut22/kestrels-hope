@@ -28,6 +28,13 @@ uniform float flow = 0.8;
 // The ribbon's width (metres; creek.gd water_half * 2).
 uniform float width = 12.0;
 
+// Rings spreading from Gana's legs while he wades (creek.gd): each (x, z,
+// age in seconds, strength); and where he stands now (x, z, radius,
+// strength; strength 0 when he's out of the water).
+uniform vec4 ripples[8];
+uniform vec4 wader = vec4(0.0);
+const float RIPPLE_LIFE = 2.6;
+
 varying vec3 wpos;
 varying float depth;
 
@@ -65,6 +72,28 @@ vec3 flow_pattern(vec2 q) {
 	return vec3(fbm(fp), fbm(fp * 1.8 + 9.0), fbm(q * vec2(0.9, 0.45) + 4.0));
 }
 
+// The rings at p: how bright (x) and the slope they give the surface (yz).
+vec3 wake_at(vec2 p) {
+	vec3 o = vec3(0.0);
+	for (int i = 0; i < 8; i++) {
+		vec4 r = ripples[i];
+		if (r.w <= 0.0 || r.z >= RIPPLE_LIFE) {
+			continue;
+		}
+		vec2 off = p - r.xy;
+		float dist = length(off);
+		float rad = 0.25 + r.z * 0.85;
+		float w = 0.07 + r.z * 0.05;
+		float k = (dist - rad) / w;
+		float fade = r.w * pow(1.0 - r.z / RIPPLE_LIFE, 2.0);
+		// A ring and a fainter one inside it.
+		float ring = exp(-k * k) + 0.45 * exp(-pow((dist - rad * 0.6) / w, 2.0));
+		o.x += ring * fade;
+		o.yz += (off / max(dist, 1e-3)) * (-2.0 * k * exp(-k * k)) * fade * 0.35;
+	}
+	return o;
+}
+
 void vertex() {
 	wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	depth = COLOR.r;
@@ -97,7 +126,8 @@ void fragment() {
 	float e = 0.15;
 	vec2 g = vec2(flow_pattern(q + vec2(e, 0.0) - vec2(0.0, speed * fract(ca) * CYCLE) + ja).x - pa.x,
 		flow_pattern(q + vec2(0.0, e) - vec2(0.0, speed * fract(ca) * CYCLE) + ja).x - pa.x) / e;
-	vec3 n = normalize(vec3(-g.x * 0.25, 1.0, -g.y * 0.25));
+	vec3 wk = wake_at(wpos.xz);
+	vec3 n = normalize(vec3(-g.x * 0.25 - wk.y, 1.0, -g.y * 0.25 - wk.z));
 	NORMAL = (VIEW_MATRIX * vec4(n, 0.0)).xyz;
 
 	vec3 cam = (INV_VIEW_MATRIX * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
@@ -116,17 +146,24 @@ void fragment() {
 	// Riffles: soft white where the water runs shallow over the stones.
 	float shallow = 1.0 - smoothstep(0.05, 0.28, depth);
 	float froth = smoothstep(0.5, 0.75, pat.z + shallow * 0.35) * shallow * smoothstep(0.0, 0.03, depth);
+	// A little white water churned up round his legs.
+	if (wader.w > 0.0) {
+		float lg = length(wpos.xz - wader.xy) / wader.z;
+		froth = max(froth, (1.0 - smoothstep(0.35, 1.0, lg)) * smoothstep(0.35, 0.8, pat.z + 0.25) * wader.w * 0.7);
+	}
+	float wring = clamp(wk.x, 0.0, 1.0);
 
 	ALBEDO = mix(body, riffle, froth * 0.8);
 	ROUGHNESS = mix(0.06, 0.5, froth);
 	SPECULAR = 0.5;
 	// The sky mirrored in it (stronger at a glance), plus the bands.
-	EMISSION = sky * (fres * 0.55 + gleam * 0.12 + thread * 0.25) * (1.0 - froth);
+	EMISSION = sky * (fres * 0.55 + gleam * 0.12 + thread * 0.25 + wring * 0.45) * (1.0 - froth);
 
 	// See-through over the shallows, fading out where it meets the banks.
 	float a = mix(0.18, 0.72, smoothstep(0.0, 0.45, depth));
 	a = max(a, fres * 0.8);
 	a = max(a, froth * 0.75);
 	a = max(a, gleam * 0.4 + thread * 0.5);
+	a = max(a, wring * 0.7);
 	ALPHA = clamp(a, 0.0, 0.92) * smoothstep(0.0, 0.12, depth) * (1.0 - smoothstep(0.9, 1.0, across));
 }

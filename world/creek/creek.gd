@@ -65,15 +65,23 @@ const MODEL_RIM := 0.15
 @export var water_step := 2.0
 ## How far the water stands above creek_path.gd's level (metres), so it
 ## fills the whole bed and its stones sit just under the surface.
-@export var water_raise := 0.15
+@export var water_raise := Path.RAISE
 @export var seed := 4021
 
 var _built := false
 ## One material for all the water, told the sky's colours each frame.
 var _water_mat: ShaderMaterial
+## Rings spreading from Gana's legs while he wades: each [x, z, age (s),
+## strength], newest first (RIPPLES of them, as the shader's `ripples`).
+const RIPPLES := 8
+const RIPPLE_LIFE := 2.6
+var _ripples: Array = []
+var _ripple_wait := 0.0
 
 
 func _ready() -> void:
+	# Gana finds the creek by this (player.gd: wading).
+	add_to_group("creek")
 	# In the editor it's only built when asked (it slows opening the scene).
 	if Engine.is_editor_hint() and not preview_in_editor:
 		return
@@ -93,6 +101,42 @@ func _process(_delta: float) -> void:
 		var v: Variant = sky_mat.get_shader_parameter(k[0])
 		if v != null:
 			_water_mat.set_shader_parameter(k[1], v)
+	_wake(_delta)
+
+
+## Rings on the water round whoever is wading in it (Gana): a new one every
+## so often, more often (and stronger) while he moves; older ones spread out
+## and fade.
+func _wake(delta: float) -> void:
+	for r in _ripples:
+		r[2] += delta
+	_ripples = _ripples.filter(func(r: Array) -> bool: return r[2] < RIPPLE_LIFE)
+	var scene := get_tree().current_scene if is_inside_tree() else null
+	var player := scene.get_node_or_null("Player") as CharacterBody3D if scene else null
+	var wader := Vector4.ZERO
+	if player and player.is_visible_in_tree():
+		# The player's origin sits 1 m above its feet (its capsule's middle).
+		var feet := player.global_position - Vector3(0.0, 1.0, 0.0)
+		var depth := Path.wade_depth(to_local(feet))
+		if depth > 0.03:
+			var moving := Vector2(player.velocity.x, player.velocity.z).length()
+			var strength := clampf(0.35 + moving * 0.18, 0.35, 1.0) * clampf(depth / 0.25, 0.4, 1.0)
+			wader = Vector4(feet.x, feet.z, 0.45 + 0.08 * moving, strength)
+			_ripple_wait -= delta
+			if _ripple_wait <= 0.0:
+				_ripples.push_front([feet.x, feet.z, 0.0, strength])
+				_ripple_wait = 0.3 if moving > 0.5 else 1.1
+	while _ripples.size() > RIPPLES:
+		_ripples.pop_back()
+	var packed: Array[Vector4] = []
+	for i in RIPPLES:
+		if i < _ripples.size():
+			var r: Array = _ripples[i]
+			packed.append(Vector4(r[0], r[1], r[2], r[3]))
+		else:
+			packed.append(Vector4(0.0, 0.0, RIPPLE_LIFE, 0.0))
+	_water_mat.set_shader_parameter("ripples", packed)
+	_water_mat.set_shader_parameter("wader", wader)
 
 
 func _build() -> void:
