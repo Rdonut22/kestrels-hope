@@ -28,6 +28,25 @@ signal vine_cut(id: String)
 @export var inside_vines := 8
 @export var plants := 60
 @export var step := 0.16
+## For growth on other ruins (world/greenhouse.gd): a prefix for the group
+## ids (so they can't clash with the ship's in GameState.cut_vines), the node
+## whose meshes give the bounds (default: the target's own), how much
+## longer the vines run and how high the upper ones start, and a fixed age in
+## days (fully grown on an old ruin); a negative age follows the days since
+## the crash.
+@export var id_prefix := ""
+@export var bounds_path := NodePath()
+@export var length_scale := 1.0
+@export var fixed_age := -1.0
+## Draw this many groups as one mesh (fewer draw calls for a lot of ivy;
+## such groups can't be cut); 0: each group its own mesh.
+@export var merge_groups := 0
+## How far away the growth is still drawn (metres; 0: always).
+@export var draw_distance := 0.0
+
+var _merge_st: SurfaceTool
+var _merged := 0
+var _merge_n := 0
 
 const LEAF_TEXTURE := "res://world/textures/ivy/ivy_leaf.png"
 const STEM_TEXTURE := "res://world/textures/ivy/ivy_stem.png"
@@ -61,6 +80,8 @@ func _process(_delta: float) -> void:
 
 ## In-game days since the crash (day 1 starts at 0).
 func age() -> float:
+	if fixed_age >= 0.0:
+		return fixed_age
 	var hour: float = _clock.get("hour") if _clock else 9.0
 	return float(Game.state().day - 1) + hour / 24.0
 
@@ -121,7 +142,10 @@ func _build() -> void:
 	_space = get_world_3d().direct_space_state
 	_lo = Vector3(INF, INF, INF)
 	_hi = -_lo
-	for mi: MeshInstance3D in _ship.find_children("*", "MeshInstance3D", true, false):
+	var bounds: Node = get_node_or_null(bounds_path) if not bounds_path.is_empty() else _ship
+	if bounds == null:
+		bounds = _ship
+	for mi: MeshInstance3D in bounds.find_children("*", "MeshInstance3D", true, false):
 		if mi.is_visible_in_tree():
 			var ab := mi.global_transform * mi.get_aabb()
 			_lo = _lo.min(ab.position)
@@ -132,14 +156,15 @@ func _build() -> void:
 	var n := 0
 	for i in outside_vines:
 		var g := _outside_vine(i)
-		_add_group("v%d" % n, g, cut)
+		_add_group(id_prefix + "v%d" % n, g, cut)
 		n += 1
 	for i in inside_vines:
 		var g := _inside_vine()
-		_add_group("v%d" % n, g, cut)
+		_add_group(id_prefix + "v%d" % n, g, cut)
 		n += 1
 	for i in plants:
-		_add_group("p%d" % i, _plant(i), cut)
+		_add_group(id_prefix + "p%d" % i, _plant(i), cut)
+	_flush_merged()
 
 
 ## A vine starting at the foot of the hull, or (later ones) under an edge
@@ -149,14 +174,14 @@ func _outside_vine(i: int) -> Dictionary:
 	var high := i >= outside_vines * 0.6
 	for attempt in 12:
 		var a := _rng.randf() * TAU
-		var y := _ground_y + (_rng.randf_range(0.05, 0.5) if not high else _rng.randf_range(1.2, 3.2))
+		var y := _ground_y + (_rng.randf_range(0.05, 0.5) if not high else _rng.randf_range(1.2, 3.2) * length_scale)
 		var dir := Vector3(cos(a), 0, sin(a))
 		var from := Vector3(c.x, y, c.z) + dir * 30.0
 		var hit := _ray(from, Vector3(c.x, y, c.z))
 		if hit.is_empty() or (hit["normal"] as Vector3).y > 0.6 or _inside(hit["position"], hit["normal"]):
 			continue
 		var climb := Vector3.UP.lerp(Vector3(-dir.z, 0, dir.x) * (1.0 if _rng.randf() < 0.5 else -1.0), _rng.randf_range(0.1, 0.6))
-		var length := _rng.randf_range(4.0, 11.0) if not high else _rng.randf_range(3.0, 7.0)
+		var length := (_rng.randf_range(4.0, 11.0) if not high else _rng.randf_range(3.0, 7.0)) * length_scale
 		var sprout := _rng.randf_range(0.4, 3.0) if not high else _rng.randf_range(2.5, 6.0)
 		return _vine(hit["position"], hit["normal"], climb, length, sprout, _rng.randf_range(1.0, 2.2), 0.35 if not high else 0.7)
 	return {}
@@ -361,10 +386,17 @@ func _ray(from: Vector3, to: Vector3, ground := false) -> Dictionary:
 func _add_group(id: String, g: Dictionary, cut: Array) -> void:
 	if g.is_empty() or id in cut:
 		return
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	st.set_custom_format(0, SurfaceTool.CUSTOM_RGBA_FLOAT)
-	st.set_custom_format(1, SurfaceTool.CUSTOM_RGBA_FLOAT)
+	var merging := merge_groups > 0
+	if merging and _merge_st == null:
+		_merge_st = SurfaceTool.new()
+		_merge_st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		_merge_st.set_custom_format(0, SurfaceTool.CUSTOM_RGBA_FLOAT)
+		_merge_st.set_custom_format(1, SurfaceTool.CUSTOM_RGBA_FLOAT)
+	var st := _merge_st if merging else SurfaceTool.new()
+	if not merging:
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		st.set_custom_format(0, SurfaceTool.CUSTOM_RGBA_FLOAT)
+		st.set_custom_format(1, SurfaceTool.CUSTOM_RGBA_FLOAT)
 	var sprout: float = g["sprout"]
 	var rate: float = g["rate"]
 	var all := PackedVector3Array()
@@ -375,6 +407,11 @@ func _add_group(id: String, g: Dictionary, cut: Array) -> void:
 		normals.append_array(s["normals"])
 	if g.has("rosette"):
 		_rosette(st, g["rosette"], g["size"], sprout, rate)
+	if merging:
+		_merged += 1
+		if _merged >= merge_groups:
+			_flush_merged()
+		return
 	var mesh := st.commit()
 	if mesh.get_surface_count() == 0:
 		return
@@ -382,6 +419,8 @@ func _add_group(id: String, g: Dictionary, cut: Array) -> void:
 	mi.name = id
 	mi.mesh = mesh
 	mi.material_override = material
+	if draw_distance > 0.0:
+		mi.visibility_range_end = draw_distance
 	# Leaves shadow the hull and each other: the ivy sits on the ship.
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 	# The shader moves vertices; keep it from being culled while growing.
@@ -391,6 +430,27 @@ func _add_group(id: String, g: Dictionary, cut: Array) -> void:
 	for p in all:
 		local.append(to_local(p))
 	_groups[id] = {"mesh": mi, "points": local, "normals": normals, "sprout": sprout, "rate": rate}
+
+
+## Draws the groups gathered so far (merge_groups) as one mesh.
+func _flush_merged() -> void:
+	if _merge_st == null or _merged == 0:
+		return
+	var mesh := _merge_st.commit()
+	_merge_st = null
+	_merged = 0
+	if mesh.get_surface_count() == 0:
+		return
+	var mi := MeshInstance3D.new()
+	mi.name = "Merged%d" % _merge_n
+	_merge_n += 1
+	mi.mesh = mesh
+	mi.material_override = material
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	mi.extra_cull_margin = 1.0
+	if draw_distance > 0.0:
+		mi.visibility_range_end = draw_distance
+	add_child(mi)
 
 
 ## A strand's stem (a tapering tube resting on the surface, greener towards

@@ -25,7 +25,13 @@ extends Node3D
 
 const MATERIAL := preload("res://world/models/greenhouse/greenhouse_material.tres")
 const LAYOUT := "res://world/models/greenhouse/interior.json"
-const STONE := preload("res://world/models/greenhouse/greenhouse_stone.png")
+## Its stone: masonry, weathering and moss (keeping the model's own glass,
+## lights and emblems from its colour texture).
+const STONE_SHADER := preload("res://world/greenhouse_stone.gdshader")
+## Ivy over the walls, inside and out, long since grown (world/vine_growth.gd).
+@export var ivy_vines := 170
+@export var ivy_inside := 30
+@export var ivy_plants := 90
 
 ## How many light shafts (the largest gaps in the glass), how wide they
 ## look relative to their gap, and how bright.
@@ -38,7 +44,8 @@ const STAIR_THICK := 0.32
 
 var _L: Dictionary
 var _interior: Node3D
-var _stone: StandardMaterial3D
+var _stone: ShaderMaterial
+var _model_mat: ShaderMaterial
 var _iron: StandardMaterial3D
 var _shafts: Array = []   # [MeshInstance3D, CPUParticles3D, gap point, outward normal, size]
 var _shaft_mat: ShaderMaterial
@@ -47,8 +54,10 @@ var _t := 0.0
 
 
 func _ready() -> void:
+	_make_stone()
 	for mi in find_children("*", "MeshInstance3D", true, false):
-		(mi as MeshInstance3D).material_override = MATERIAL
+		(mi as MeshInstance3D).material_override = _model_mat
+	_add_ivy()
 	var f := FileAccess.open(LAYOUT, FileAccess.READ)
 	if f == null:
 		return
@@ -73,16 +82,56 @@ static func _polar(r: float, a: float, y: float) -> Vector3:
 	return Vector3(r * cos(a), y, r * sin(a))
 
 
+## The model's material: the stone shader, given the model's own textures
+## (for its glass, lights and emblems), the building's axis and its foot.
+func _make_stone() -> void:
+	var box := AABB()
+	var first := true
+	for mi: MeshInstance3D in find_children("*", "MeshInstance3D", true, false):
+		var b := mi.global_transform * mi.get_aabb()
+		box = b if first else box.merge(b)
+		first = false
+	_model_mat = ShaderMaterial.new()
+	_model_mat.shader = STONE_SHADER
+	_model_mat.set_shader_parameter("baked_albedo", MATERIAL.albedo_texture)
+	_model_mat.set_shader_parameter("baked_normal", MATERIAL.normal_texture)
+	var c := box.get_center()
+	_model_mat.set_shader_parameter("centre", Vector2(c.x, c.z))
+	# The model sits sunk into the ground (build_scenes GREENHOUSE_SINK).
+	_model_mat.set_shader_parameter("ground_y", box.position.y + 1.2)
+
+
+## Ivy grown over the whole building (the ship's ivy, world/vine_growth.gd,
+## fully grown): climbing from its foot, hanging from its ledges, in through
+## the arches; small plants round its foot.
+func _add_ivy() -> void:
+	if Engine.is_editor_hint() or ivy_vines <= 0:
+		return
+	var ivy := Node3D.new()
+	ivy.set_script(preload("res://world/vine_growth.gd"))
+	ivy.name = "Ivy"
+	# Built in world space (the greenhouse itself is scaled).
+	ivy.top_level = true
+	ivy.set("ship_path", NodePath(".."))
+	ivy.set("bounds_path", NodePath("../Model"))
+	ivy.set("id_prefix", "gh_")
+	ivy.set("seed", 3131)
+	ivy.set("outside_vines", ivy_vines)
+	ivy.set("inside_vines", ivy_inside)
+	ivy.set("plants", ivy_plants)
+	ivy.set("length_scale", 2.6)
+	ivy.set("fixed_age", 400.0)
+	ivy.set("step", 0.3)
+	ivy.set("merge_groups", 25)
+	ivy.set("draw_distance", 260.0)
+	add_child(ivy)
+	ivy.global_transform = Transform3D.IDENTITY
+
+
 func _make_materials() -> void:
-	_stone = StandardMaterial3D.new()
-	_stone.albedo_texture = STONE
-	_stone.albedo_color = Color(0.92, 0.9, 0.86)
-	_stone.roughness = 0.9
-	_stone.uv1_triplanar = true
-	_stone.uv1_world_triplanar = true
-	_stone.uv1_scale = Vector3.ONE / 5.0
-	_stone.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
-	_stone.cull_mode = BaseMaterial3D.CULL_DISABLED
+	# The stairs and cut faces: the same stone, all of it stone.
+	_stone = _model_mat.duplicate() as ShaderMaterial
+	_stone.set_shader_parameter("baked_strength", 0.0)
 	_iron = StandardMaterial3D.new()
 	_iron.albedo_color = Color(0.16, 0.12, 0.09)
 	_iron.metallic = 0.6
