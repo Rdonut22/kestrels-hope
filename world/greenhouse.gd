@@ -44,8 +44,8 @@ const COLUMN_RADIUS := 1.55
 const OLD_TREE := "res://world/models/greenhouse/old_tree.res"
 @export var tree_angle := 1.55
 @export var tree_dist := 13.5
-@export var tree_height := 27.0
-@export var tree_width := 18.0
+@export var tree_height := 31.0
+@export var tree_width := 26.0
 @export var tree_yaw := 0.0
 ## The floor's undergrowth: shrubs between the columns and the walls, how
 ## many, and the pollen drifting through the whole interior.
@@ -674,7 +674,11 @@ func _build_undergrowth() -> void:
 		var pos := _interior.to_local(hit["position"]) - Vector3(0, 0.1, 0)
 		lists[kind].append(Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * sc), pos))
 		placed += 1
-	var mat: Material = load("res://world/shrubs/shrub_material.tres")
+	# The forest's shrub material, greener and brighter (lush in the warm,
+	# damp shelter).
+	var mat := (load("res://world/shrubs/shrub_material.tres") as StandardMaterial3D).duplicate() as StandardMaterial3D
+	mat.albedo_color = Color(0.78, 1.0, 0.72)
+	mat.backlight = Color(0.45, 0.6, 0.2)
 	for k in lists:
 		var list: Array = lists[k]
 		if list.is_empty():

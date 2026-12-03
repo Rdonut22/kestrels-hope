@@ -176,8 +176,6 @@ void fragment() {
 	float greenish = step(baked.r, baked.g * 0.95) * step(baked.b, baked.g * 0.7);
 	float accent = smoothstep(0.32, 0.45, sat) * step(0.12, lum) * (1.0 - greenish);
 	float keep = clamp(max(glass, accent), 0.0, 1.0) * baked_strength;
-	// The model's baked shading darkens its hollows a little.
-	c *= mix(1.0, clamp(lum / 0.3, 0.7, 1.08), 0.25 * baked_strength);
 
 	ALBEDO = mix(c, baked, keep);
 	ROUGHNESS = mix(mix(0.82 + 0.1 * grain, 0.96, moss), 0.12, glass * baked_strength);
@@ -198,7 +196,7 @@ void fragment() {
 	vec3 grad = sign(det) * (dhx * r1 + dhy * r2);
 	NORMAL = normalize(abs(det) * nn - grad * 0.012 * (1.0 - keep));
 	NORMAL_MAP = texture(baked_normal, UV).rgb;
-	NORMAL_MAP_DEPTH = 0.15 * baked_strength;
+	NORMAL_MAP_DEPTH = 0.0;
 	AO = 1.0 - 0.4 * max(joint, crack);
 	AO_LIGHT_AFFECT = 0.3;
 }
