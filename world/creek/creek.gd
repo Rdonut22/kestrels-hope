@@ -5,7 +5,7 @@ extends Node3D
 ## The creek east of the crash site: the user's forest creek bed (models/
 ## creek_bed.glb, its distant version creek_bed_far.glb) laid end to end
 ## down the channel world/east_terrain.gd cuts along world/creek/
-## creek_path.gd's line, and (with_water, off for now) a ribbon of flowing
+## creek_path.gd's line, and (with_water) a ribbon of flowing
 ## water over it (creek_water.gdshader).
 ##
 ## Round the bed the creek has its own ground (a strip STRIP_HALF either
@@ -31,6 +31,8 @@ const Path := preload("res://world/creek/creek_path.gd")
 const BED := "res://world/creek/models/creek_bed.glb"
 const BED_FAR := "res://world/creek/models/creek_bed_far.glb"
 const WATER_SHADER := preload("res://world/creek/creek_water.gdshader")
+## Columns across the water ribbon (each vertex carries its depth).
+const WATER_COLS := 8
 const Terrain := preload("res://world/east_terrain.gd")
 const Cliff := preload("res://world/cliffs/cliff_line.gd")
 const GROUND_MAT := "res://world/materials/ground.tres"
@@ -57,13 +59,18 @@ const MODEL_RIM := 0.15
 @export var far_range := 600.0
 ## The water ribbon's half-width: wide enough that its edges tuck under the
 ## banks.
-## The flowing water (off for now: just the bed).
-@export var with_water := false
+## The flowing water.
+@export var with_water := true
 @export var water_half := 6.0
 @export var water_step := 2.0
+## How far the water stands above creek_path.gd's level (metres), so it
+## fills the whole bed and its stones sit just under the surface.
+@export var water_raise := 0.15
 @export var seed := 4021
 
 var _built := false
+## One material for all the water, told the sky's colours each frame.
+var _water_mat: ShaderMaterial
 
 
 func _ready() -> void:
@@ -71,6 +78,21 @@ func _ready() -> void:
 	if Engine.is_editor_hint() and not preview_in_editor:
 		return
 	_build()
+
+
+func _process(_delta: float) -> void:
+	# The water mirrors the sky (and its colours through the day).
+	if _water_mat == null:
+		return
+	var w := get_world_3d()
+	var env := w.environment if w else null
+	var sky_mat := env.sky.sky_material as ShaderMaterial if env and env.sky else null
+	if sky_mat == null:
+		return
+	for k in [["sun_dir", "sun_dir"], ["top_color", "sky_top"], ["horizon_color", "sky_hor"]]:
+		var v: Variant = sky_mat.get_shader_parameter(k[0])
+		if v != null:
+			_water_mat.set_shader_parameter(k[1], v)
 
 
 func _build() -> void:
@@ -264,31 +286,44 @@ func _water(s0: float, s1: float) -> MeshInstance3D:
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var s := s0
 	var rows: Array = []
+	var cols := WATER_COLS
 	while true:
 		var here: Array = Path.at(s)
 		var p: Vector2 = here[0]
 		var dir: Vector2 = here[1]
 		var side := Vector2(-dir.y, dir.x) * water_half
-		var y := Path.water(s)
-		rows.append([Vector3(p.x - side.x, y, p.y - side.y), Vector3(p.x + side.x, y, p.y + side.y), s])
+		var y := Path.water(s) + water_raise
+		var row: Array = []
+		for c in cols + 1:
+			var u := float(c) / cols
+			var q := p + side * (u * 2.0 - 1.0)
+			# How deep the water is here (to the ground under it), for the
+			# shader's clearness and its riffles over the shallows.
+			var depth := clampf(y - _strip_height(q.x, q.y), 0.0, 1.0)
+			row.append([Vector3(q.x, y, q.y), Vector2(u, s), depth])
+		rows.append(row)
 		if s >= s1:
 			break
 		s = minf(s + water_step, s1)
 	for i in rows.size() - 1:
-		var a: Array = rows[i]
-		var b: Array = rows[i + 1]
-		var quad := [[a[0], Vector2(0, a[2])], [a[1], Vector2(1, a[2])], [b[1], Vector2(1, b[2])], [b[0], Vector2(0, b[2])]]
-		# Facing up (Godot's front faces wind clockwise seen from above).
-		for idx in [0, 2, 1, 0, 3, 2]:
-			st.set_uv(quad[idx][1])
-			st.set_normal(Vector3.UP)
-			st.add_vertex(quad[idx][0])
+		for c in cols:
+			var a: Array = rows[i]
+			var b: Array = rows[i + 1]
+			var quad := [a[c], a[c + 1], b[c + 1], b[c]]
+			# Facing up (Godot's front faces wind clockwise seen from above).
+			for idx in [0, 2, 1, 0, 3, 2]:
+				var v: Array = quad[idx]
+				st.set_uv(v[1])
+				st.set_color(Color(v[2], 0.0, 0.0))
+				st.set_normal(Vector3.UP)
+				st.add_vertex(v[0])
 	var mi := MeshInstance3D.new()
 	mi.name = "Water"
 	mi.mesh = st.commit()
-	var m := ShaderMaterial.new()
-	m.shader = WATER_SHADER
-	mi.material_override = m
+	if _water_mat == null:
+		_water_mat = ShaderMaterial.new()
+		_water_mat.shader = WATER_SHADER
+	mi.material_override = _water_mat
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	mi.visibility_range_end = far_range
 	return mi
