@@ -29,9 +29,21 @@ const LAYOUT := "res://world/models/greenhouse/interior.json"
 ## lights and emblems from its colour texture).
 const STONE_SHADER := preload("res://world/greenhouse_stone.gdshader")
 ## Ivy over the walls, inside and out, long since grown (world/vine_growth.gd).
-@export var ivy_vines := 170
+## The six columns round the battery are wrapped in ivy (the user's ivy
+## column, simplified: world/models/greenhouse/ivy_column.res).
+const IVY_COLUMN := "res://world/models/greenhouse/ivy_column.res"
+## The columns (interior frame: x, z) and their radius (metres), measured
+## from the collision at head height.
+const COLUMNS := [Vector2(7.08, -0.30), Vector2(4.48, 4.08), Vector2(-4.43, 4.42),
+	Vector2(-7.13, -0.67), Vector2(-4.31, -5.58), Vector2(4.56, -5.86)]
+const COLUMN_RADIUS := 1.55
+## The floor's undergrowth: shrubs between the columns and the walls, how
+## many, and the pollen drifting through the whole interior.
+@export var undergrowth := 170
+@export var pollen := 700
+@export var ivy_vines := 120
 @export var ivy_inside := 30
-@export var ivy_plants := 90
+@export var ivy_plants := 80
 
 ## How many light shafts (the largest gaps in the glass), how wide they
 ## look relative to their gap, and how bright.
@@ -74,6 +86,9 @@ func _ready() -> void:
 	_build_railings()
 	_build_shafts()
 	_build_butterflies()
+	_build_ivy_columns()
+	_build_pollen()
+	_build_undergrowth.call_deferred()
 
 
 # ------------------------------------------------------------------ helpers
@@ -119,9 +134,8 @@ func _add_ivy() -> void:
 	ivy.set("outside_vines", ivy_vines)
 	ivy.set("inside_vines", ivy_inside)
 	ivy.set("plants", ivy_plants)
-	ivy.set("length_scale", 2.6)
+	ivy.set("length_scale", 2.4)
 	ivy.set("fixed_age", 400.0)
-	ivy.set("step", 0.3)
 	ivy.set("merge_groups", 25)
 	ivy.set("draw_distance", 260.0)
 	add_child(ivy)
@@ -528,3 +542,141 @@ func _build_butterflies() -> void:
 		body.transform = Transform3D(Basis(Vector3.UP, PI).scaled(Vector3.ONE * 0.2), Vector3.ZERO)
 		body.visibility_range_end = 90.0
 		fly.add_child(body)
+
+
+# ------------------------------------------------------------- overgrowth
+
+## The columns round the battery, each wrapped in ivy from the floor nearly
+## to the ceiling (one copy of the ivy column each, turned differently).
+func _build_ivy_columns() -> void:
+	var mesh := load(IVY_COLUMN) as Mesh
+	if mesh == null:
+		return
+	var mat := StandardMaterial3D.new()
+	mat.albedo_texture = load("res://world/models/greenhouse/ivy_column_albedo.jpg")
+	mat.normal_enabled = true
+	mat.normal_texture = load("res://world/models/greenhouse/ivy_column_normal.png")
+	mat.roughness = 0.8
+	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+	var box := mesh.get_aabb()
+	var radius := maxf(box.size.x, box.size.z) * 0.5
+	var sc := (COLUMN_RADIUS + 0.2) / radius
+	var floor_y: float = _L.get("floor_y", 2.0)
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.mesh = mesh
+	mm.instance_count = COLUMNS.size()
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 7711
+	for i in COLUMNS.size():
+		var c: Vector2 = COLUMNS[i]
+		var b := Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * sc)
+		mm.set_instance_transform(i, Transform3D(b, Vector3(c.x, floor_y - box.position.y * sc - 0.1, c.y)))
+	var mmi := MultiMeshInstance3D.new()
+	mmi.name = "IvyColumns"
+	mmi.multimesh = mm
+	mmi.material_override = mat
+	mmi.visibility_range_end = 140.0
+	_interior.add_child(mmi)
+
+
+## Pollen and dust drifting everywhere inside, catching the light.
+func _build_pollen() -> void:
+	if pollen <= 0:
+		return
+	var q := QuadMesh.new()
+	q.size = Vector2(0.03, 0.03)
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	m.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+	m.albedo_color = Color(1.0, 0.95, 0.75, 0.5)
+	q.material = m
+	var p := CPUParticles3D.new()
+	p.name = "Pollen"
+	p.mesh = q
+	p.amount = pollen
+	p.lifetime = 24.0
+	p.preprocess = 24.0
+	p.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
+	p.emission_box_extents = Vector3(19.0, 13.0, 19.0)
+	p.position = Vector3(0, float(_L.get("floor_y", 2.0)) + 13.5, 0)
+	p.direction = Vector3(1, 0.3, 0)
+	p.spread = 180.0
+	p.gravity = Vector3(0, -0.004, 0)
+	p.initial_velocity_min = 0.02
+	p.initial_velocity_max = 0.1
+	p.scale_amount_min = 0.5
+	p.scale_amount_max = 1.6
+	p.local_coords = true
+	p.visibility_range_end = 90.0
+	_interior.add_child(p)
+
+
+## Shrubs crowding the ground floor between the columns and the walls (the
+## forest's own shrubs), in drifts with clearings, off the stairs; dense
+## grass under them.
+func _build_undergrowth() -> void:
+	if undergrowth <= 0:
+		return
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	var space := get_world_3d().direct_space_state
+	var body := get_node_or_null("Body") as CollisionObject3D
+	var meshes := {}
+	for k in ["small", "medium", "large"]:
+		var sc: Node = (load("res://world/shrubs/shrub_%s.glb" % k) as PackedScene).instantiate()
+		meshes[k] = (sc.find_children("*", "MeshInstance3D", true, false)[0] as MeshInstance3D).mesh
+		sc.free()
+	var lists := {"small": [], "medium": [], "large": []}
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 5150
+	var noise := FastNoiseLite.new()
+	noise.seed = 77
+	noise.frequency = 0.12
+	var stair: Dictionary = _L.get("stair", {})
+	var floor_y: float = _L.get("floor_y", 2.0)
+	var placed := 0
+	var tries := 0
+	while placed < undergrowth and tries < undergrowth * 12:
+		tries += 1
+		var a := rng.randf() * TAU
+		var r := sqrt(rng.randf_range(9.0 * 9.0, 20.8 * 20.8))
+		var at := Vector2(cos(a), sin(a)) * r
+		# Not on the stairs' foot, and in drifts with clearings between.
+		if not stair.is_empty() and r > 18.6 and _in_notch(a, float(stair["start"]) - 0.1, float(stair["end"])):
+			continue
+		if noise.get_noise_2d(at.x, at.y) < -0.15:
+			continue
+		# On the floor (straight down onto whatever's there, inside).
+		var top := _interior.to_global(Vector3(at.x, floor_y + 6.0, at.y))
+		var q := PhysicsRayQueryParameters3D.create(top, top - Vector3(0, 8.0, 0))
+		var hit := space.intersect_ray(q)
+		if hit.is_empty() or (body and hit["collider"] != body) or (hit["normal"] as Vector3).y < 0.7:
+			continue
+		var size := rng.randf_range(0.7, 1.9)
+		var kind := "small" if size < 1.0 else ("medium" if size < 1.45 else "large")
+		var h: float = (meshes[kind] as Mesh).get_aabb().size.y
+		var sc := size * 1.5 / h * rng.randf_range(0.85, 1.15)
+		var pos := _interior.to_local(hit["position"]) - Vector3(0, 0.1, 0)
+		lists[kind].append(Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * sc), pos))
+		placed += 1
+	var mat: Material = load("res://world/shrubs/shrub_material.tres")
+	for k in lists:
+		var list: Array = lists[k]
+		if list.is_empty():
+			continue
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.mesh = meshes[k]
+		mm.instance_count = list.size()
+		for i in list.size():
+			mm.set_instance_transform(i, list[i])
+		var mmi := MultiMeshInstance3D.new()
+		mmi.name = "Undergrowth_%s" % k
+		mmi.multimesh = mm
+		mmi.material_override = mat
+		mmi.visibility_range_end = 90.0
+		_interior.add_child(mmi)
