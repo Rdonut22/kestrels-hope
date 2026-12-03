@@ -49,10 +49,10 @@ const OLD_TREE := "res://world/models/greenhouse/old_tree.res"
 @export var tree_yaw := 0.0
 ## The floor's undergrowth: shrubs between the columns and the walls, how
 ## many, and the pollen drifting through the whole interior.
-@export var undergrowth := 170
+@export var undergrowth := 300
 ## How tall the undergrowth grows (metres): low enough to see over and
 ## look up past.
-@export var undergrowth_height := Vector2(0.35, 0.85)
+@export var undergrowth_height := Vector2(0.45, 1.0)
 ## No forest grass inside the walls (metres from the middle).
 const NO_GRASS_RADIUS := 24.0
 ## Mossy old stumps and fallen logs on the floor (the user's scan).
@@ -695,11 +695,13 @@ func _build_undergrowth() -> void:
 		if hit.is_empty() or (body and hit["collider"] != body) or (hit["normal"] as Vector3).y < 0.7:
 			continue
 		var t := rng.randf()
-		var kind := "small" if t < 0.45 else ("medium" if t < 0.8 else "large")
+		var kind := "small" if t < 0.15 else ("medium" if t < 0.6 else "large")
 		var h: float = (meshes[kind] as Mesh).get_aabb().size.y
 		var sc := lerpf(undergrowth_height.x, undergrowth_height.y, rng.randf()) / h
 		var pos := _interior.to_local(hit["position"]) - Vector3(0, 0.1, 0)
-		lists[kind].append(Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * sc), pos))
+		# Low and spreading: wider than they are tall.
+		var wide := sc * rng.randf_range(1.5, 2.1)
+		lists[kind].append(Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(wide, sc, wide)), pos))
 		placed += 1
 	# The forest's shrub material, greener and brighter (lush in the warm,
 	# damp shelter).
@@ -820,6 +822,9 @@ func _build_old_tree() -> void:
 	var origin := Vector3(at.x, floor_y - 0.4, at.z) - basis * foot
 	var mi := MeshInstance3D.new()
 	mi.name = "OldTree"
+	# Its shadow barely shows under the dome, and costs a million triangles
+	# (drawn once per sun shadow cascade).
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	mi.mesh = mesh
 	mi.material_override = mat
 	mi.transform = Transform3D(basis, origin)
