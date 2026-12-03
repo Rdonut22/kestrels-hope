@@ -133,7 +133,7 @@ func _run() -> void:
 		await _face(0.0)
 		_check(not compass.is_waypoint_visible(), "ship waypoint hidden near the ship")
 		player.global_position = Vector3(ship_wp.global_position.x - 45.0, 1.0, ship_wp.global_position.z + 40.0)
-		await _face(135.0)
+		await _face(45.0)
 		var cpos := root.get_camera_3d().global_position
 		var want := NavCompass.heading_of(ship_wp.global_position - cpos)
 		_check(compass.is_waypoint_visible(), "ship waypoint shown from the forest")
