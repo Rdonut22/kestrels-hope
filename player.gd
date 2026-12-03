@@ -484,7 +484,7 @@ func _wading(delta: float) -> void:
 		return
 	var moving := Vector2(velocity.x, velocity.z).length()
 	var loud := smoothstep(0.05, 0.3, _wade) * smoothstep(0.3, 2.5, moving)
-	var target := lerpf(-40.0, -9.0, loud)
+	var target := lerpf(-40.0, -12.0, loud)
 	_wade_loop.volume_db = move_toward(_wade_loop.volume_db, target, 60.0 * delta)
 	if loud > 0.0 and not _wade_loop.playing:
 		_wade_loop.play()
@@ -505,7 +505,7 @@ func _creek_depth() -> float:
 func _on_footstep() -> void:
 	if _wade > 0.08 and _wade_steps:
 		var running := Vector2(velocity.x, velocity.z).length() > SPEED * 0.4
-		_wade_steps.volume_db = (-4.0 if running else -9.0) + lerpf(-4.0, 0.0, smoothstep(0.08, 0.5, _wade))
+		_wade_steps.volume_db = (-8.0 if running else -13.0) + lerpf(-4.0, 0.0, smoothstep(0.08, 0.5, _wade))
 		_wade_steps.play()
 		return
 	if _floor is Node and (_floor as Node).is_in_group("grass_surface"):
