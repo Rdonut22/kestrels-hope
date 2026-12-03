@@ -1,7 +1,8 @@
 extends Node
 
 ## Wind ambience outside the crashed ship. Silent until the player first steps out
-## of the wreck, then plays on loop while outside and fades down inside.
+## of the wreck, then plays on loop while outside and fades down inside. Also
+## sets up the distant creaking trees (world/tree_creaks.gd).
 
 @export var stream: AudioStream = preload("res://audio/wind_ambience.ogg")
 @export var outside_db := -4.0
@@ -23,6 +24,12 @@ func _ready() -> void:
 		stream.loop = true
 	_music.volume_db = -60.0
 	add_child(_music)
+	# Trees creaking far off in the forest now and then (world/tree_creaks.gd).
+	var creaks: Node3D = preload("res://world/tree_creaks.gd").new()
+	creaks.name = "TreeCreaks"
+	creaks.player = _player
+	creaks.is_outside = is_outside
+	add_child(creaks)
 
 
 func is_outside() -> bool:

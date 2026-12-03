@@ -15,6 +15,12 @@ Drop sound files here.
   in space (ship/ship_hum.gd).
 - `thruster_flyby.ogg`: jet ship pass-by for the intro flyby (peak at 4.2 s,
   synced to the pass via THRUST_PEAK in intro.gd).
+- `steps/wade_1-4.ogg`, `steps/wade_loop.ogg`: splashes (one per footstep)
+  and a seamless 2.6 s swish, cut from the first 3 s of the user's swimming
+  recording ("Swimming_BW"); played while wading the creek (player.gd).
+- `tree_creak.ogg`: a tree creaking (the user's "EX_SW ambience wood tree
+  gratting"); played now and then far off in the forest at a few pitches
+  (world/tree_creaks.gd).
 - `type_blip.ogg`: soft blip per typed character in the intro narration (generated).
 
 - `door_slide.ogg` — pneumatic hiss and soft thunk for the sliding doors
