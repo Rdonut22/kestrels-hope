@@ -17,7 +17,16 @@ const ENABLED := true
 const AREAS := {
 	"crash": "res://audio/music/crash_site.ogg",    # 6:40-9:30
 	"wilds": "res://audio/music/wilds.ogg",         # 18:15-21:40
+	"greenhouse": "res://audio/music/greenhouse.ogg",  # another of the user's tracks, 29:50-33:50
 }
+## The greenhouse (tools/build_scenes.gd GREENHOUSE_POS, its inner wall about
+## 22 m out): inside it its own music plays all the time, looping, not in
+## cues; it fades out again when Gana leaves.
+const GREENHOUSE := Vector2(455.0, 14.5)
+const GREENHOUSE_RADIUS := 23.0
+## Its section is louder than the others: this keeps it about as loud.
+const GREENHOUSE_DB := -20.0
+const GREENHOUSE_FADE := 6.0
 ## The crash site's perimeter: its walled square round the ship (tools/
 ## build_scenes.gd's boundary walls, x and z within 95 m of the middle).
 const PERIMETER := 95.0
@@ -59,11 +68,14 @@ func _site() -> Node:
 	return scene if scene and scene.has_node("OutdoorMusic") and scene.has_node("Player") else null
 
 
-## Inside the wreck, inside the crash site's perimeter, or out beyond it.
+## Inside the wreck, inside the crash site's perimeter, in the greenhouse,
+## or out beyond it.
 func _where(site: Node) -> String:
 	if not site.get_node("OutdoorMusic").is_outside():
 		return "wreck"
 	var p: Vector3 = (site.get_node("Player") as Node3D).global_position
+	if Vector2(p.x, p.z).distance_to(GREENHOUSE) < GREENHOUSE_RADIUS:
+		return "greenhouse"
 	return "crash" if absf(p.x) < PERIMETER and absf(p.z) < PERIMETER else "wilds"
 
 
@@ -78,6 +90,15 @@ func _process(delta: float) -> void:
 	var where := _where(site)
 	var area := "crash" if where == "wreck" else where
 	var level := INSIDE_DB if where == "wreck" else (SWELL_DB if _cue_swell else OUTSIDE_DB)
+	# The greenhouse: its music from the moment he's in, for as long as he is.
+	if area == "greenhouse":
+		if _cue_area != "greenhouse":
+			_start("greenhouse", false)
+		return
+	if _cue_area == "greenhouse":
+		_fade_out()
+		_quiet_until = _clock + _rng.randf_range(QUIET_SECS.x, QUIET_SECS.y) * 0.5
+		return
 	if _cue:
 		if _clock > _cue_end:
 			_fade_out()
@@ -104,7 +125,7 @@ func _start(area: String, swell: bool) -> void:
 		if stream == null:
 			return
 		if "loop" in stream:
-			stream.set("loop", false)
+			stream.set("loop", area == "greenhouse")
 		_streams[area] = stream
 	if _cue:
 		_fade_out()
@@ -118,7 +139,10 @@ func _start(area: String, swell: bool) -> void:
 	p.play(_rng.randf() * room)
 	var where := _where(_site())
 	var level := INSIDE_DB if where == "wreck" else (SWELL_DB if swell else OUTSIDE_DB)
-	_ramp(p, level, SWELL_FADE_IN if swell else FADE_IN)
+	if area == "greenhouse":
+		level = GREENHOUSE_DB
+		secs = INF
+	_ramp(p, level, GREENHOUSE_FADE if area == "greenhouse" else (SWELL_FADE_IN if swell else FADE_IN))
 	_cue = p
 	_cue_area = area
 	_cue_swell = swell

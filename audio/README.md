@@ -26,6 +26,9 @@ Drop sound files here.
 - `door_slide.ogg` — pneumatic hiss and soft thunk for the sliding doors
   (synthesised with ffmpeg).
 
+- `music/greenhouse.ogg`: the greenhouse's music, cut from 29:50-33:50 of one of the
+  user's tracks; loops while Gana is inside the greenhouse (world/ambient_music.gd).
+
 ## Lounge holo-player music (user-supplied)
 
 - `music/misty.mp3` — "Misty" (Beegie Adair), the Sad Jazz selection.
