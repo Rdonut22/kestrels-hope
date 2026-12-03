@@ -130,6 +130,13 @@ func _process(_delta: float) -> void:
 		var v: Variant = sky_mat.get_shader_parameter(k[0])
 		if v != null:
 			_ocean_mat.set_shader_parameter(k[1], v)
+	# The sea's wind is the clouds' wind: calm mornings, a glassier sea and
+	# smaller swell; breezy afternoons, faster swirls, bigger swell, foam.
+	var clouds := get_tree().current_scene.get_node_or_null("SkyClouds") if get_tree().current_scene else null
+	if clouds and clouds.has_method("sea_wind"):
+		var wv: Vector2 = clouds.sea_wind()
+		_ocean_mat.set_shader_parameter("wind", wv)
+		_ocean_mat.set_shader_parameter("sea_state", clampf(0.55 + 0.45 * wv.length(), 0.5, 1.4))
 
 
 ## Thin the fog near the coast (and put it back inland).
@@ -198,14 +205,15 @@ func _multimesh(n: String, mesh: Mesh, xfs: Array, from: float, to: float) -> Mu
 	return mi
 
 
-## The sea: one big plane at sea level, out to the horizon.
+## The sea: a grid at sea level out to the horizon (9 km along the coast,
+## 5 km out), fine where you can see the swell lift it (every 5 m near the
+## coast in the middle stretch) and coarser further off, where the swell is
+## too far away to see. The shader moves its points.
 func _ocean() -> MeshInstance3D:
-	var plane := PlaneMesh.new()
-	plane.size = Vector2(9000.0, 5000.0)
 	var mi := MeshInstance3D.new()
 	mi.name = "Ocean"
-	mi.mesh = plane
-	mi.position = Vector3(400.0, Line.SEA, -234.0 - 2500.0 + 60.0)
+	mi.mesh = _ocean_grid()
+	mi.position = Vector3(0.0, Line.SEA, 0.0)
 	_ocean_mat = ShaderMaterial.new()
 	_ocean_mat.shader = OCEAN_SHADER
 	_ocean_mat.set_shader_parameter("coast", _coast_map())
@@ -214,9 +222,68 @@ func _ocean() -> MeshInstance3D:
 	_ocean_mat.set_shader_parameter("coast_z_span", COAST_Z_SPAN)
 	mi.material_override = _ocean_mat
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	# Drawn however far its middle is (it's one big plane).
+	# Drawn however far its middle is (it's one big sheet).
 	mi.extra_cull_margin = 4000.0
 	return mi
+
+
+## Grid lines from `from` to `to`: `step` apart between dense_a and dense_b,
+## spreading out (each gap `grow` times the last) beyond them.
+static func _grid_lines(from: float, to: float, dense_a: float, dense_b: float, step: float, grow: float) -> PackedFloat32Array:
+	var lines := PackedFloat32Array()
+	var x := dense_a
+	while x < dense_b:
+		lines.append(x)
+		x += step
+	lines.append(dense_b)
+	var gap := step
+	x = dense_b
+	while x < to:
+		gap *= grow
+		x = minf(x + gap, to)
+		lines.append(x)
+	var before := PackedFloat32Array()
+	gap = step
+	x = dense_a
+	while x > from:
+		gap *= grow
+		x = maxf(x - gap, from)
+		before.append(x)
+	before.reverse()
+	before.append_array(lines)
+	return before
+
+
+func _ocean_grid() -> ArrayMesh:
+	var xs := _grid_lines(-4100.0, 4900.0, -300.0, 1300.0, 5.0, 1.06)
+	var zs := _grid_lines(-5174.0, -174.0, -900.0, -174.0, 5.0, 1.06)
+	var verts := PackedVector3Array()
+	var normals := PackedVector3Array()
+	verts.resize(xs.size() * zs.size())
+	normals.resize(verts.size())
+	var i := 0
+	for z in zs:
+		for x in xs:
+			verts[i] = Vector3(x, 0.0, z)
+			normals[i] = Vector3.UP
+			i += 1
+	var idx := PackedInt32Array()
+	var w := xs.size()
+	for r in zs.size() - 1:
+		for c in w - 1:
+			var a := r * w + c
+			# Clockwise from above (Godot's front faces).
+			idx.append_array([a, a + 1, a + w, a + 1, a + w + 1, a + w])
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = verts
+	arrays[Mesh.ARRAY_NORMAL] = normals
+	arrays[Mesh.ARRAY_INDEX] = idx
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	# Room for the swell above and below.
+	mesh.custom_aabb = AABB(Vector3(-4100.0, -8.0, -5174.0), Vector3(9000.0, 16.0, 5000.0))
+	return mesh
 
 
 ## The coast for the ocean's shader (its surf and shallows): the edge's z

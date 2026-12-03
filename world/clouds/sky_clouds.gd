@@ -470,6 +470,12 @@ func _push_to(m: ShaderMaterial) -> void:
 	m.set_shader_parameter("detail_noise", _detail)
 
 
+## The wind now, for the sea (world/cliffs/cliffs.gd): the way it blows
+## (world x, z), its length the wind's strength (1 = an ordinary day's breeze).
+func sea_wind() -> Vector2:
+	return _wind_dir * (_day_speed if _day_speed >= 0.0 else 1.0)
+
+
 ## The wind at a time of day: (share of wind_speed, turn off the prevailing
 ## direction in radians). Calmer before dawn and in the morning (about half),
 ## picking up through the day to a breezy mid-afternoon (about one and a
