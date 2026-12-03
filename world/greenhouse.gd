@@ -50,6 +50,11 @@ const OLD_TREE := "res://world/models/greenhouse/old_tree.res"
 ## The floor's undergrowth: shrubs between the columns and the walls, how
 ## many, and the pollen drifting through the whole interior.
 @export var undergrowth := 170
+## How tall the undergrowth grows (metres): low enough to see over and
+## look up past.
+@export var undergrowth_height := Vector2(0.35, 0.85)
+## No forest grass inside the walls (metres from the middle).
+const NO_GRASS_RADIUS := 24.0
 ## Mossy old stumps and fallen logs on the floor (the user's scan).
 @export var stumps := 9
 const STUMP := "res://world/models/greenhouse/mossy_stump.res"
@@ -74,12 +79,14 @@ var _model_mat: ShaderMaterial
 var _iron: StandardMaterial3D
 var _shafts: Array = []   # [MeshInstance3D, CPUParticles3D, gap point, outward normal, size]
 var _shaft_mat: ShaderMaterial
-var _glow: Array = []   # the warm fill lights: [OmniLight3D, full energy]
 var _clock: Node
 var _t := 0.0
 
 
 func _ready() -> void:
+	# No forest grass growing up through the floor (world/grass_field.gd).
+	add_to_group("no_grass")
+	set_meta("no_grass_radius", NO_GRASS_RADIUS)
 	_make_stone()
 	for mi in find_children("*", "MeshInstance3D", true, false):
 		(mi as MeshInstance3D).material_override = _model_mat
@@ -99,7 +106,6 @@ func _ready() -> void:
 	_build_stairs()
 	_build_railings()
 	_build_shafts()
-	_build_glow()
 	_build_butterflies()
 	_build_ivy_columns()
 	_build_old_tree()
@@ -155,6 +161,7 @@ func _add_ivy() -> void:
 	ivy.set("length_scale", 2.4)
 	ivy.set("fixed_age", 400.0)
 	ivy.set("merge_groups", 25)
+	ivy.set("cast_shadows", false)
 	ivy.set("draw_distance", 260.0)
 	add_child(ivy)
 	ivy.global_transform = Transform3D.IDENTITY
@@ -477,31 +484,13 @@ func _build_shafts() -> void:
 	_update_shafts.call_deferred()
 
 
-## Sunlight bouncing round inside off the pale stone and the leaves: a few
-## soft warm lights (no shadows) under the dome and over the floor, fading
-## with the daylight like the shafts.
-@export_range(0.0, 3.0) var glow_strength := 1.0
-func _build_glow() -> void:
-	var floor_y: float = _L.get("floor_y", 2.0)
-	var spots := [[Vector3(0, floor_y + 26.0, 0), 30.0, 1.1, Color(1.0, 0.88, 0.66)],
-		[Vector3(0, floor_y + 6.0, 13.0), 16.0, 0.55, Color(1.0, 0.9, 0.7)],
-		[Vector3(11.0, floor_y + 6.0, -7.0), 16.0, 0.55, Color(1.0, 0.9, 0.7)],
-		[Vector3(-11.0, floor_y + 6.0, -6.0), 16.0, 0.55, Color(1.0, 0.9, 0.7)]]
-	for i in spots.size():
-		var sp: Array = spots[i]
-		var l := OmniLight3D.new()
-		l.name = "Glow%d" % i
-		l.position = sp[0]
-		l.omni_range = sp[1]
-		l.omni_attenuation = 0.8
-		l.light_color = sp[3]
-		l.shadow_enabled = false
-		l.light_specular = 0.1
-		l.distance_fade_enabled = true
-		l.distance_fade_begin = 110.0
-		l.distance_fade_length = 30.0
-		_interior.add_child(l)
-		_glow.append([l, float(sp[2]) * glow_strength])
+## Sunlight bouncing round inside off the pale stone and the leaves: a warm
+## glow in the stone itself (greenhouse_stone.gdshader `fill`), fading with
+## the daylight like the shafts. (Not lights: the Compatibility renderer
+## draws everything a light touches again for each light, and in here that's
+## millions of triangles.)
+@export_range(0.0, 1.0) var glow_strength := 0.22
+const GLOW_COLOUR := Color(1.0, 0.86, 0.62)
 
 
 func _sun_dir() -> Vector3:
@@ -519,9 +508,9 @@ func _update_shafts() -> void:
 	var sun := _sun_dir()
 	var day := smoothstep(0.05, 0.3, sun.y)
 	_shaft_mat.set_shader_parameter("strength", shaft_strength * day)
-	for g in _glow:
-		(g[0] as OmniLight3D).light_energy = g[1] * day
-		(g[0] as OmniLight3D).visible = day > 0.01
+	var glow := GLOW_COLOUR * (glow_strength * day)
+	_model_mat.set_shader_parameter("fill", Vector3(glow.r, glow.g, glow.b))
+	_stone.set_shader_parameter("fill", Vector3(glow.r, glow.g, glow.b))
 	var space := get_world_3d().direct_space_state
 	var to_world := _interior.global_transform
 	var sc: float = _L["scale"]
@@ -623,6 +612,7 @@ func _build_ivy_columns() -> void:
 		mm.set_instance_transform(i, Transform3D(b, Vector3(c.x, floor_y - box.position.y * sc - 0.1, c.y)))
 	var mmi := MultiMeshInstance3D.new()
 	mmi.name = "IvyColumns"
+	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF  # small, and cheap without
 	mmi.multimesh = mm
 	mmi.material_override = mat
 	mmi.visibility_range_end = 140.0
@@ -664,8 +654,8 @@ func _build_pollen() -> void:
 
 
 ## Shrubs crowding the ground floor between the columns and the walls (the
-## forest's own shrubs), in drifts with clearings, off the stairs; dense
-## grass under them.
+## forest's own shrubs), in drifts with clearings, off the stairs;
+## nothing taller than about knee height.
 func _build_undergrowth() -> void:
 	if undergrowth <= 0:
 		return
@@ -704,10 +694,10 @@ func _build_undergrowth() -> void:
 		var hit := space.intersect_ray(q)
 		if hit.is_empty() or (body and hit["collider"] != body) or (hit["normal"] as Vector3).y < 0.7:
 			continue
-		var size := rng.randf_range(0.7, 1.9)
-		var kind := "small" if size < 1.0 else ("medium" if size < 1.45 else "large")
+		var t := rng.randf()
+		var kind := "small" if t < 0.45 else ("medium" if t < 0.8 else "large")
 		var h: float = (meshes[kind] as Mesh).get_aabb().size.y
-		var sc := size * 1.5 / h * rng.randf_range(0.85, 1.15)
+		var sc := lerpf(undergrowth_height.x, undergrowth_height.y, rng.randf()) / h
 		var pos := _interior.to_local(hit["position"]) - Vector3(0, 0.1, 0)
 		lists[kind].append(Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * sc), pos))
 		placed += 1
@@ -728,6 +718,7 @@ func _build_undergrowth() -> void:
 			mm.set_instance_transform(i, list[i])
 		var mmi := MultiMeshInstance3D.new()
 		mmi.name = "Undergrowth_%s" % k
+		mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF  # small, and cheap without
 		mmi.multimesh = mm
 		mmi.material_override = mat
 		mmi.visibility_range_end = 90.0
@@ -775,7 +766,7 @@ func _build_stumps() -> void:
 		var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(top, top - Vector3(0, 8.0, 0)))
 		if hit.is_empty() or (body and hit["collider"] != body):
 			continue
-		var sc := rng.randf_range(1.4, 2.4)
+		var sc := rng.randf_range(0.7, 1.0)
 		var basis := Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * sc)
 		# Sunk a little so it sits in the floor, not on it.
 		var pos := _interior.to_local(hit["position"]) - basis * Vector3(box.get_center().x, box.position.y, box.get_center().z) - Vector3(0, 0.12 * sc, 0)
@@ -796,6 +787,7 @@ func _build_stumps() -> void:
 		solid.add_child(cs)
 	var mmi := MultiMeshInstance3D.new()
 	mmi.name = "Stumps"
+	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF  # small, and cheap without
 	mmi.multimesh = mm
 	mmi.material_override = mat
 	mmi.visibility_range_end = 110.0

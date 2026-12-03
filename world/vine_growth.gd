@@ -43,6 +43,8 @@ signal vine_cut(id: String)
 @export var merge_groups := 0
 ## How far away the growth is still drawn (metres; 0: always).
 @export var draw_distance := 0.0
+## Whether the vines cast sun shadows (the greenhouse's don't: too many).
+@export var cast_shadows := true
 
 var _merge_st: SurfaceTool
 var _merged := 0
@@ -71,6 +73,8 @@ func _ready() -> void:
 	if _clock and "_tinted" in _clock:
 		_clock._tinted.append(material)
 	_update_age()
+	# A fixed age never changes: nothing to do each frame.
+	set_process(fixed_age < 0.0)
 	_build.call_deferred()
 
 
@@ -422,7 +426,7 @@ func _add_group(id: String, g: Dictionary, cut: Array) -> void:
 	if draw_distance > 0.0:
 		mi.visibility_range_end = draw_distance
 	# Leaves shadow the hull and each other: the ivy sits on the ship.
-	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if cast_shadows else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	# The shader moves vertices; keep it from being culled while growing.
 	mi.extra_cull_margin = 1.0
 	add_child(mi)
@@ -446,7 +450,7 @@ func _flush_merged() -> void:
 	_merge_n += 1
 	mi.mesh = mesh
 	mi.material_override = material
-	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if cast_shadows else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	mi.extra_cull_margin = 1.0
 	if draw_distance > 0.0:
 		mi.visibility_range_end = draw_distance

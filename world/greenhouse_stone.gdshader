@@ -37,6 +37,10 @@ uniform float block_len = 2.6;
 // many metres one tile of it covers.
 uniform sampler2D moss_tex : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform float moss_tile = 1.2;
+// Warm sunlight bounced round inside (greenhouse.gd sets it by the time of
+// day); only inside the walls.
+uniform vec3 fill = vec3(0.0);
+uniform float fill_radius = 23.0;
 // How overgrown (0 clean .. 1 very).
 uniform float overgrowth = 1.0;
 
@@ -278,6 +282,7 @@ void fragment() {
 	ALBEDO = mix(c, baked, keep);
 	ROUGHNESS = mix(mix(0.82 + 0.1 * grain, 0.96, moss), 0.12, glass * baked_strength);
 	METALLIC = accent * baked_strength * 0.6;
+	EMISSION = ALBEDO * fill * (1.0 - smoothstep(fill_radius - 2.0, fill_radius + 1.0, rad)) * (1.0 - keep);
 	SPECULAR = mix(0.4, 0.6, glass);
 
 	// Relief: the worn arrises and joints, the cracks, the grain and pits,

@@ -72,6 +72,10 @@ var _job_chunk := Vector2i(-1, -1)
 var _job_task := -1
 var _job_bufs := []
 var _origin := Vector3.ZERO
+## No grass inside these: (x, z, radius) in this field's frame, from the
+## nodes in group "no_grass" (meta "no_grass_radius"), e.g. the greenhouse's
+## floor (world/greenhouse.gd).
+var _holes: Array[Vector3] = []
 
 
 func _ready() -> void:
@@ -106,6 +110,10 @@ func _build() -> void:
 	for s in SHAPES:
 		_meshes.append(Tuft.build(22 if not s[1] else 16, 0.62 if not s[1] else 0.5, s[0], s[1]))
 	_origin = position
+	for n in get_tree().get_nodes_in_group("no_grass"):
+		if n is Node3D:
+			var at := to_local((n as Node3D).global_position)
+			_holes.append(Vector3(at.x, at.z, float(n.get_meta("no_grass_radius", 0.0))))
 	if follow_terrain:
 		Terrain.height(0.0, 0.0)  # its noise is set up here, not on a worker
 	# What's around the camera right away; the rest streams in (_process).
@@ -197,6 +205,12 @@ func _chunk_buffers(c: Vector2i) -> Array:
 		var z := z0 + rng.randf() * chunk_size
 		var m := _sample(x, z)
 		if rng.randf() >= m.x:
+			continue
+		var holed := false
+		for hole in _holes:
+			if Vector2(x - hole.x, z - hole.y).length() < hole.z:
+				holed = true
+		if holed:
 			continue
 		var h := lerpf(min_height, max_height, m.y) * rng.randf_range(0.75, 1.2)
 		var short := h < 0.5
