@@ -25,7 +25,8 @@ extends Node3D
 ## Beyond view_distance, a sparse layer of simple tufts carries on out to
 ## here (0: none), so the meadow doesn't stop at bare ground. It grows up
 ## as the blades sink. Made at run time as a child GrassField (far_layer).
-@export var far_distance := 110.0
+## Off for now: streaming its chunks seemed to make riding the bike stutter.
+@export var far_distance := 0.0
 ## Tufts per square metre in the far layer, where the map is fully red.
 @export_range(0.0, 4.0) var far_density := 0.8
 @export_group("Wind")
