@@ -105,6 +105,7 @@ func _ready() -> void:
 	_build_cut_faces()
 	_build_stairs()
 	_build_railings()
+	_hollow_tower.call_deferred()
 	_build_shafts()
 	_build_butterflies()
 	_build_ivy_columns()
@@ -927,3 +928,17 @@ func _build_old_tree() -> void:
 	cs.position = Vector3(at.x, floor_y + 5.0, at.z)
 	body.add_child(cs)
 	_interior.add_child(body)
+
+
+## The battery tower in the middle, hollowed out (world/greenhouse_tower.gd).
+func _hollow_tower() -> void:
+	var site := get_parent().get_parent() if get_parent() else null
+	var t := site.get_node_or_null("GreenhouseBattery") as MeshInstance3D if site else null
+	if t == null:
+		return
+	var room := preload("res://world/greenhouse_tower.gd").new() as Node3D
+	room.name = "TowerRoom"
+	room.set("tower", t)
+	room.set("tower_body", site.get_node_or_null("GreenhouseBatteryBody"))
+	room.set("floor_y", _interior.to_global(Vector3(0, float(_L.get("floor_y", 2.0)), 0)).y)
+	add_child(room)
