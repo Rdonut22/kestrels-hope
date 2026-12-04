@@ -273,84 +273,148 @@ static func _in_notch(a: float, n0: float, n1: float) -> bool:
 
 # ------------------------------------------------------------------ stairs
 
-func _stair_y(a: float) -> float:
-	var s: Dictionary = _L["stair"]
-	return lerpf(s["y0"], s["y1"], (a - float(s["start"])) / (float(s["end"]) - float(s["start"])))
-
-
-## Cantilevered stone steps round the inner wall, anticlockwise from the
-## ground floor to the upper floor, and a landing onto the walkway. Walked
-## on as a smooth ramp (the player has no step-up).
-func _build_stairs() -> void:
+## The staircase's plan: straight flights up round the inner wall, each a
+## chord of the circle, with a flat landing at every turn (a curving ramp of
+## fanned steps hugging the wall made you turn the whole way up). Returns
+## the flights in order, each {from, to (centre line, Vector3 with heights),
+## dir (unit, horizontal), out (horizontal, towards the wall), steps}, and
+## the landings, each {at (centre, top height), dir (along the bisector),
+## out}.
+const STAIR_FLIGHTS := 4
+const STAIR_LANDING := 2.4    # metres along the stair
+const STAIR_EXTRA := 0.9      # the slabs run on into the wall behind them
+func _stair_plan() -> Dictionary:
 	var s: Dictionary = _L["stair"]
 	var a0: float = s["start"]
 	var a1: float = s["end"]
-	var steps: int = s["steps"]
-	var ro: float = s["r_outer"]
 	var w: float = s["width"]
-	var ri := ro - w
+	var rm: float = float(s["r_outer"]) - w * 0.5
 	var y0: float = s["y0"]
 	var y1: float = s["y1"]
-	var rise := (y1 - y0) / steps
-	var da := (a1 - a0) / steps
+	var n := STAIR_FLIGHTS
+	var c := []
+	for i in n + 1:
+		c.append(_polar(rm, lerpf(a0, a1, float(i) / n), lerpf(y0, y1, float(i) / n)))
+	var dirs := []
+	for i in n:
+		var d: Vector3 = (c[i + 1] as Vector3) - (c[i] as Vector3)
+		dirs.append(Vector3(d.x, 0.0, d.z).normalized())
+	var flights := []
+	for i in n:
+		var d: Vector3 = dirs[i]
+		var from: Vector3 = c[i]
+		var to: Vector3 = c[i + 1]
+		if i > 0:
+			from += d * STAIR_LANDING * 0.5
+		if i < n - 1:
+			to -= d * STAIR_LANDING * 0.5
+		var mid := (from + to) * 0.5
+		var out := d.cross(Vector3.UP)
+		if out.dot(Vector3(mid.x, 0.0, mid.z)) < 0.0:
+			out = -out
+		var steps := maxi(1, roundi((to.y - from.y) / 0.235))
+		flights.append({"from": from, "to": to, "dir": d, "out": out, "steps": steps})
+	var landings := []
+	for i in range(1, n):
+		var d: Vector3 = ((dirs[i - 1] as Vector3) + (dirs[i] as Vector3)).normalized()
+		var out := d.cross(Vector3.UP)
+		var at: Vector3 = c[i]
+		if out.dot(Vector3(at.x, 0.0, at.z)) < 0.0:
+			out = -out
+		landings.append({"at": at, "dir": d, "out": out})
+	return {"flights": flights, "landings": landings, "width": w}
+
+
+## A slab: centred at `centre` (top at its y), `length` along `dir`, from
+## `inner` metres inside the centre line to `outer` outside it (towards
+## `out`), `thick` deep.
+static func _slab(centre: Vector3, dir: Vector3, out: Vector3, length: float, inner: float, outer: float, thick: float) -> Transform3D:
+	var b := Basis(out * (inner + outer), Vector3.UP * thick, dir * length)
+	return Transform3D(b, centre + out * (outer - inner) * 0.5 - Vector3.UP * thick * 0.5)
+
+
+## Stone stairs: straight flights of cantilevered steps round the inner
+## wall, from the ground floor to the upper floor, with a landing at each
+## turn and one onto the walkway (_stair_plan). Each flight has a solid
+## stone stringer under it. Walked on as smooth ramps (the player has no
+## step-up).
+func _build_stairs() -> void:
+	var s: Dictionary = _L["stair"]
+	var plan := _stair_plan()
+	var w: float = plan["width"]
+	var half := w * 0.5
+	var y1: float = s["y1"]
+	var a1: float = s["end"]
+	var n1: float = _L["notch"]["to"]
+	var xfs: Array[Transform3D] = []
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var faces := PackedVector3Array()
+	var depth := 0.6
+	for f in plan["flights"]:
+		var from: Vector3 = f["from"]
+		var to: Vector3 = f["to"]
+		var d: Vector3 = f["dir"]
+		var out: Vector3 = f["out"]
+		var n: int = f["steps"]
+		var run := Vector2(to.x - from.x, to.z - from.z).length()
+		var tread := run / n
+		var rise := (to.y - from.y) / n
+		for k in n:
+			var at := from + d * tread * (k + 0.5)
+			at.y = from.y + rise * (k + 1)
+			xfs.append(_slab(at, d, out, tread * 1.04, half, half + STAIR_EXTRA, STAIR_THICK))
+		# The stringer under the flight: its sloping underside and its open
+		# (inner) side, from the underside up under the steps' noses.
+		var lo0 := maxf(from.y - depth, float(s["y0"]) - 0.05)
+		var lo1 := to.y - depth
+		var hi0 := from.y
+		var hi1 := to.y - rise * 0.5
+		var in0 := from - out * half
+		var in1 := to - out * half
+		var ou0 := from + out * (half + STAIR_EXTRA)
+		var ou1 := to + out * (half + STAIR_EXTRA)
+		_quad(st, Vector3(in0.x, lo0, in0.z), Vector3(ou0.x, lo0, ou0.z), Vector3(ou1.x, lo1, ou1.z), Vector3(in1.x, lo1, in1.z))
+		_quad(st, Vector3(in0.x, lo0, in0.z), Vector3(in1.x, lo1, in1.z), Vector3(in1.x, hi1, in1.z), Vector3(in0.x, hi0, in0.z))
+		# Walked on as a ramp from the foot of the flight (one tread out
+		# along the floor for the first) to its top.
+		var foot := from - d * (tread if from.y <= float(s["y0"]) + 0.01 else 0.0)
+		var p0 := foot - out * half
+		var p1 := foot + out * half
+		var p2 := to + out * half
+		var p3 := to - out * half
+		_face_quad(faces, Vector3(p0.x, from.y, p0.z), Vector3(p1.x, from.y, p1.z), Vector3(p2.x, to.y, p2.z), Vector3(p3.x, to.y, p3.z))
+	# The landings: thick stone platforms, a little wider than the stair.
+	for l in plan["landings"]:
+		var at: Vector3 = l["at"]
+		var d: Vector3 = l["dir"]
+		var out: Vector3 = l["out"]
+		xfs.append(_slab(at, d, out, STAIR_LANDING + 0.3, half + 0.1, half + STAIR_EXTRA, STAIR_THICK + 0.35))
+		var c0 := at - d * (STAIR_LANDING * 0.5 + 0.15) - out * half
+		var c1 := at - d * (STAIR_LANDING * 0.5 + 0.15) + out * half
+		var c2 := at + d * (STAIR_LANDING * 0.5 + 0.15) + out * half
+		var c3 := at + d * (STAIR_LANDING * 0.5 + 0.15) - out * half
+		_face_quad(faces, c0, c1, c2, c3)
+	# The top landing: from the last step onto the walkway.
+	var rm: float = float(s["r_outer"]) - half
+	var la := (a1 + n1) * 0.5 + 0.004
+	var lb := Basis(Vector3.UP, -la).scaled(Vector3(w + 0.4, STAIR_THICK, rm * (n1 - a1 + 0.02)))
+	xfs.append(Transform3D(lb, _polar(rm + 0.2, la, y1 - STAIR_THICK * 0.5)))
+	_face_quad(faces, _polar(rm - half, a1 - 0.001, y1), _polar(rm + half, a1 - 0.001, y1), _polar(rm + half, n1 + 0.02, y1), _polar(rm - half, n1 + 0.02, y1))
 	var box := BoxMesh.new()
 	box.size = Vector3(1, 1, 1)
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
 	mm.mesh = box
-	mm.instance_count = steps + 1
-	var rm := (ro + ri) * 0.5
-	for k in steps:
-		var a := a0 + (k + 0.5) * da
-		var top := y0 + (k + 1) * rise
-		# Each step a slab: radial width, tangential tread (a little overlap),
-		# its top at the step's height.
-		var basis := Basis(Vector3.UP, -a)   # local X radial, Z tangential
-		var tread := rm * da * 1.06
-		var b := basis.scaled(Vector3(w + 0.3, STAIR_THICK, tread))
-		mm.set_instance_transform(k, Transform3D(b, _polar(rm + 0.15, a, top - STAIR_THICK * 0.5)))
-	# The landing: from the top step to the walkway's edge.
-	var n1: float = _L["notch"]["to"]
-	var la := (a1 + n1) * 0.5 + 0.004
-	var lb := Basis(Vector3.UP, -la).scaled(Vector3(w + 0.4, STAIR_THICK, rm * (n1 - a1 + 0.02)))
-	mm.set_instance_transform(steps, Transform3D(lb, _polar(rm + 0.2, la, y1 - STAIR_THICK * 0.5)))
+	mm.instance_count = xfs.size()
+	for i in xfs.size():
+		mm.set_instance_transform(i, xfs[i])
 	var mmi := MultiMeshInstance3D.new()
 	mmi.name = "Stairs"
 	mmi.multimesh = mm
 	mmi.material_override = _stone
 	_interior.add_child(mmi)
-	# Under the steps, a solid stone flight (its soffit and open side), so
-	# it reads as one cantilevered stair rather than loose slabs.
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var depth := 0.55
-	var seg_n := 80
-	for i in seg_n:
-		var b0 := lerpf(a0, a1, float(i) / seg_n)
-		var b1 := lerpf(a0, a1, float(i + 1) / seg_n)
-		var t0 := y0 + (b0 - a0) / da * rise
-		var t1 := y0 + (b1 - a0) / da * rise
-		# Soffit, sloping with the flight a little under the steps' backs.
-		var u0 := maxf(t0 - depth, y0 - 0.05)
-		var u1 := maxf(t1 - depth, y0 - 0.05)
-		_quad(st, _polar(ri, b0, u0), _polar(ro + 0.3, b0, u0), _polar(ro + 0.3, b1, u1), _polar(ri, b1, u1))
-		# The open side, from the soffit up to the steps' noses.
-		_quad(st, _polar(ri, b0, u0), _polar(ri, b1, u1), _polar(ri, b1, t1 + rise - STAIR_THICK), _polar(ri, b0, t0 + rise - STAIR_THICK))
 	_mesh_node(st, "Flight", _stone)
-	# The ramp they're walked on: one tread before the first step at floor
-	# level up to the top step, then level onto the walkway.
-	var faces := PackedVector3Array()
-	var seg := 96
-	var start := a0 - da
-	for i in seg:
-		var t0 := float(i) / seg
-		var t1 := float(i + 1) / seg
-		var b0 := lerpf(start, a1, t0)
-		var b1 := lerpf(start, a1, t1)
-		var h0 := lerpf(y0, y1, t0)
-		var h1 := lerpf(y0, y1, t1)
-		_face_quad(faces, _polar(ri, b0, h0), _polar(ro, b0, h0), _polar(ro, b1, h1), _polar(ri, b1, h1))
-	_face_quad(faces, _polar(ri, a1, y1), _polar(ro, a1, y1), _polar(ro, n1 + 0.02, y1), _polar(ri, n1 + 0.02, y1))
 	_collider(faces, "StairRamp")
 
 
@@ -370,13 +434,23 @@ func _build_railings() -> void:
 	var rw: float = _L["notch"]["r_wall"]
 	var walk_y := 18.05
 	var runs := []   # each: an Array of [Vector3 foot]
-	# Up the stairs.
+	# Up the stairs: along each flight's open (inner) side and across each
+	# landing's.
+	var plan := _stair_plan()
+	var in_off := float(plan["width"]) * 0.5 - 0.08
 	var stair := []
-	var n := 48
-	for i in n + 1:
-		var a := lerpf(a0, a1, float(i) / n)
-		stair.append(_polar(ri, a, _stair_y(a)))
+	for f in plan["flights"]:
+		var from: Vector3 = f["from"]
+		var to: Vector3 = f["to"]
+		var d: Vector3 = f["dir"]
+		var out: Vector3 = f["out"]
+		if from.y <= float(s["y0"]) + 0.01:
+			from -= d * 0.3
+		stair.append(from - out * in_off)
+		stair.append(to - out * in_off)
+	stair.append(_polar(ri, a1, walk_y))
 	runs.append(stair)
+	var n := 0
 	# Round the hole's edge, from the stairwell's top end round to its
 	# bottom end.
 	var arc := []
