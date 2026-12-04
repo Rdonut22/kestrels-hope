@@ -1,7 +1,7 @@
 extends Control
 
 ## Repair screen over the bench view: a checklist of steps on the left, the
-## inventory on the right (A/D to browse, E to try the selected item) and
+## inventory on the right (Left/Right to browse, E to try the selected item) and
 ## Gana thinking out loud along the bottom. The workbench decides whether a
 ## try was right and calls accept() or reject().
 

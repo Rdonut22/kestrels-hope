@@ -6,7 +6,7 @@ extends Control
 ## game, with the terminal UI (terminal_ui.gd) on its display.
 ##
 ## Registered with the HUD as an overlay, so the player is frozen and the
-## compass hides while it's open. Keys: arrows/WASD select, E/Enter open,
+## compass hides while it's open. Keys: arrows select, E/Enter open,
 ## Esc/Backspace back (closes from the home screen), H home, Tab close.
 ## The mouse works on the screen itself (hover selects, click opens).
 ## Reopening shows the section that was open last.

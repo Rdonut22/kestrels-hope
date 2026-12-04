@@ -372,7 +372,7 @@ glass tints slightly darker while it's active. Seat → Panel eases into a
 first-person view out of the windshield; the switch panel sits below.
 
 Layout: one main view, a row of tabs along the bottom. Each tab is a small
-live preview; A/D selects, the main view swaps with a CRT flicker.
+live preview; Left/Right selects, the main view swaps with a CRT flicker.
 
 - **Altitude**: attitude line, altitude, orbital speed, fuel, orbit
   "stable (degrading)".
@@ -402,12 +402,12 @@ seat (`ship/descent.gd`, about 80 seconds):
    starboard side; the ship swings onto the descent heading.
 2. **Orbital approach.** The moon fills the windshield and grows; the HUD
    switches to a flight view (attitude line, flight-path marker in a guide
-   box, ALT/SPD tapes, warnings). A/D banks, W/S nose.
+   box, ALT/SPD tapes, warnings). Left/Right banks, Up/Down nose.
 3. **Entry.** Plasma streaming over the glass, hull temperature, buffeting;
    the sky turns from stars to the crash site's day sky; through two cloud
    layers (white-out) and out over the forest.
 4. **The emergency.** Attitude control fails under load and she rolls
-   right; hold A/D against it. KESTREL / Gana exchange ("That's not a
+   right; hold Left/Right against it. KESTREL / Gana exchange ("That's not a
    trajectory." "No."). How well you hold her changes how hard the impact
    shakes.
 5. **Impact.** Down at the start of the furrow, skidding along it, snapping
@@ -454,7 +454,7 @@ windows for the whole space part of the game now.
 - Two power stages in GameState: `meki_online`, then `power_restored`
   (what `needs_power` waits for).
 - Switches then latch on; with all three the windshield HUD boots: tabs
-  ALTITUDE, DIAGNOSTICS (rotating wireframe Kestrel, W/S cycles systems,
+  ALTITUDE, DIAGNOSTICS (rotating wireframe Kestrel, Up/Down cycles systems,
   HALE_PRIVATE.LOG %), COMMS (Angel / Ushida / beacon; Gana's lines on
   first view), NAV (wireframe globe, the signal, atmosphere and terrain).
   Unread badges; landing unlocks once every tab is seen.

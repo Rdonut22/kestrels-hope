@@ -71,10 +71,11 @@ func _ready() -> void:
 	pivot.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	pivot.global_position = global_position + _pivot_offset
 	get_tree().process_frame.connect(_follow_camera)
-	_add_key("move_forward", KEY_W)
-	_add_key("move_back", KEY_S)
-	_add_key("move_left", KEY_A)
-	_add_key("move_right", KEY_D)
+	# Moving (and steering the bike and the ship): the arrow keys.
+	_add_key("move_forward", KEY_UP)
+	_add_key("move_back", KEY_DOWN)
+	_add_key("move_left", KEY_LEFT)
+	_add_key("move_right", KEY_RIGHT)
 	_add_key("jump", KEY_SPACE)
 	_add_key("walk", KEY_SHIFT)
 	_add_key("interact", KEY_E)

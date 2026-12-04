@@ -3,8 +3,8 @@ extends CharacterBody3D
 
 ## The Kestrel's hover bike (model: world/vehicles/hoverbike/). Gana gets on
 ## with E (the "Seat" interactable), starts it with Space (the switch panel's
-## two toggles: see "power"), rides with W/S (throttle, slowing and
-## reversing), A/D (steer), Shift (boost) and B (brake), and gets off with E,
+## two toggles: see "power"), rides with Up/Down (throttle, slowing and
+## reversing), Left/Right (steer), Shift (boost) and B (brake), and gets off with E,
 ## which shuts it down.
 ##
 ## Started, it floats `hover_height` above whatever is below it, found with rays
@@ -428,7 +428,7 @@ func riding_prompt() -> String:
 		return "[Space] Flip the %s switch      [E] Get off" % ("left" if not switches[0] else "right")
 	if not can_drive():
 		return "Starting up...      [E] Get off"
-	return "[W/S] Throttle      [A/D] Steer      [Shift] Boost      [B] Brake      [L] Light %s      [E] Get off" % ("off" if lights_on else "on")
+	return "[Up/Down] Throttle      [Left/Right] Steer      [Shift] Boost      [B] Brake      [L] Light %s      [E] Get off" % ("off" if lights_on else "on")
 
 
 func _build_power() -> void:
