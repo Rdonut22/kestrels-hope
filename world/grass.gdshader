@@ -35,6 +35,10 @@ group_uniforms distance;
 // Blades sink into the ground towards the edge of the grass's range.
 uniform float fade_start = 34.0;
 uniform float fade_end = 44.0;
+// And (the far layer, world/grass_field.gd) grow up out of the ground from
+// appear_start to appear_end, as the near blades sink.
+uniform float appear_start = -2.0;
+uniform float appear_end = -1.0;
 
 varying float v_height;
 varying float v_lean;
@@ -92,7 +96,7 @@ void vertex() {
 	VERTEX.y -= bend * size * min(amount * amount * 0.35, 0.7);
 	// Sink into the ground towards the far edge of the grass.
 	float dist = distance(root, INV_VIEW_MATRIX[3].xyz);
-	float grow = 1.0 - smoothstep(fade_start, fade_end, dist);
+	float grow = (1.0 - smoothstep(fade_start, fade_end, dist)) * smoothstep(appear_start, appear_end, dist);
 	VERTEX = root + (VERTEX - root) * grow;
 	// Close to the camera, blades also stay well below the lens.
 	float room = clamp((cam.y - root.y - 0.15) / max(size, 0.01), 0.08, 1.0);

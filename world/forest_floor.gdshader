@@ -35,6 +35,27 @@ uniform float cliff_rock : hint_range(0.0, 1.0) = 1.0;
 // Set by day_night.gd.
 uniform vec3 world_tint : source_color = vec3(1.0);
 
+// Grass cover, set by world/grass_field.gd: where its grass grows (its
+// density map: red thickness, green height, over grass_rect = x, z of the
+// map's corner and its size in metres), the ground reads as a grassy carpet
+// in the grass's own colours, with the same wind waves rolling across it, so
+// the meadow carries on past where the blades are drawn. Two fields (a: the
+// crash site's, b: the east forest's).
+group_uniforms grass_cover;
+uniform sampler2D grass_map_a : filter_linear, repeat_disable;
+uniform vec4 grass_rect_a = vec4(0.0);
+uniform sampler2D grass_map_b : filter_linear, repeat_disable;
+uniform vec4 grass_rect_b = vec4(0.0);
+uniform float grass_cover : hint_range(0.0, 1.0) = 0.9;
+uniform vec3 grass_low : source_color = vec3(0.2, 0.36, 0.1);
+uniform vec3 grass_high : source_color = vec3(0.42, 0.6, 0.17);
+uniform vec2 wind_direction = vec2(1.0, 0.35);
+uniform float wind_speed = 2.4;
+uniform float wave_scale = 14.0;
+uniform float gust_scale = 45.0;
+uniform float gust_speed = 5.0;
+group_uniforms;
+
 varying vec3 wpos;
 varying vec3 wnrm;
 
@@ -136,9 +157,61 @@ void fragment() {
 	vec3 stone = vec3(0.3, 0.28, 0.25) * (0.75 + 0.5 * h) * (0.85 + 0.3 * m1);
 	col = mix(col, stone, sheer * cliff_rock);
 
+	// ---- Grass cover ----
+	vec2 g = vec2(0.0);
+	if (grass_rect_a.z > 0.0) {
+		vec2 u = (p - grass_rect_a.xy) / grass_rect_a.z;
+		if (all(greaterThan(u, vec2(0.0))) && all(lessThan(u, vec2(1.0)))) {
+			g = max(g, textureLod(grass_map_a, u, 0.0).rg);
+		}
+	}
+	if (grass_rect_b.z > 0.0) {
+		vec2 u = (p - grass_rect_b.xy) / grass_rect_b.z;
+		if (all(greaterThan(u, vec2(0.0))) && all(lessThan(u, vec2(1.0)))) {
+			g = max(g, textureLod(grass_map_b, u, 0.0).rg);
+		}
+	}
+	// Near by, among the real blades, the forest floor shows through more.
+	float cam_d = length(wpos - CAMERA_POSITION_WORLD);
+	// Thick grass covers the ground; thin grass (the forest's) in patches,
+	// with the forest floor between.
+	float patchy = noise(p * 0.22 + 3.0) * 0.6 + noise(p * 0.9 + 8.0) * 0.4;
+	float cover = smoothstep(0.0, 0.2, g.x * 1.6 + (patchy - 0.55) * 0.35 * (1.0 - smoothstep(0.3, 0.6, g.x)));
+	cover *= step(0.005, g.x) * grass_cover * (1.0 - sheer) * mix(0.6, 1.0, smoothstep(12.0, 36.0, cam_d));
+	float spec = 0.3;
+	if (cover > 0.0) {
+		// Clumps and tufts, fading out where they'd be smaller than a pixel.
+		float px = length(fwidth(p));
+		float clump = noise(p * 0.7) * 0.6 + noise(p * 2.3 + 5.0) * 0.4;
+		float tuft = noise(p * 6.5 + 11.0);
+		float fine = 1.0 - smoothstep(0.04, 0.25, px);
+		float shade = mix(0.55, clump, 1.0 - smoothstep(0.15, 0.7, px)) * 0.7 + mix(0.5, tuft, fine) * 0.3;
+		vec3 grass = mix(grass_low, grass_high, clamp(shade * 1.1 - 0.05 + (m1 - 0.5) * 0.3, 0.0, 1.0));
+		// Taller grass deeper and lusher.
+		grass *= mix(1.08, 0.86, g.y);
+		// Wind: the same waves and gusts as world/grass.gdshader, so the
+		// crests roll on across the far meadow.
+		vec2 dir = normalize(wind_direction);
+		vec2 side = vec2(-dir.y, dir.x);
+		float t = TIME;
+		vec2 p1 = p / wave_scale - dir * t * wind_speed / wave_scale;
+		vec2 p2 = (p + side * 9.0) / (wave_scale * 0.55) - (dir + side * 0.25) * t * wind_speed * 1.15 / (wave_scale * 0.55);
+		float wave = noise(p1) * 0.65 + noise(p2) * 0.35;
+		float gust = smoothstep(0.58, 0.85, noise(p / gust_scale - dir * t * gust_speed / gust_scale));
+		float lean = clamp(wave * 0.6 + gust, 0.0, 1.0);
+		grass = mix(grass, grass * 1.3 + vec3(0.03, 0.04, 0.0), 0.3 * lean);
+		// The ground's own hollows still show a little through it.
+		grass *= mix(0.88, 1.04, smoothstep(0.15, 0.7, h));
+		col = mix(col, grass, cover);
+		// Grass is soft and even: up-facing, matte.
+		wn = normalize(mix(wn, N, cover * 0.8));
+		spec = mix(0.3, 0.1, cover);
+		r = mix(r, 1.0, cover);
+	}
+
 	ALBEDO = col * tint * world_tint;
 	ROUGHNESS = mix(0.75, 1.0, r);
 	METALLIC = 0.0;
-	SPECULAR = 0.3;
+	SPECULAR = spec;
 	NORMAL = normalize((VIEW_MATRIX * vec4(wn, 0.0)).xyz);
 }

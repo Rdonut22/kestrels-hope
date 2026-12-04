@@ -618,6 +618,9 @@ func _update_shafts(delta := 1.0) -> void:
 	var glow := GLOW_COLOUR * (glow_strength * day)
 	_model_mat.set_shader_parameter("fill", Vector3(glow.r, glow.g, glow.b))
 	_stone.set_shader_parameter("fill", Vector3(glow.r, glow.g, glow.b))
+	var tower_room := get_node_or_null("TowerRoom")
+	if tower_room and tower_room.get("shell_material"):
+		(tower_room.get("shell_material") as ShaderMaterial).set_shader_parameter("fill", Vector3(glow.r, glow.g, glow.b))
 	var space := get_world_3d().direct_space_state
 	var to_world := _interior.global_transform
 	var sc: float = _L["scale"]

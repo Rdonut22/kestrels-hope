@@ -22,6 +22,12 @@ extends Node3D
 ## instead of flat ground.
 @export var follow_terrain := false
 
+## Beyond view_distance, a sparse layer of simple tufts carries on out to
+## here (0: none), so the meadow doesn't stop at bare ground. It grows up
+## as the blades sink. Made at run time as a child GrassField (far_layer).
+@export var far_distance := 110.0
+## Tufts per square metre in the far layer, where the map is fully red.
+@export_range(0.0, 4.0) var far_density := 0.8
 @export_group("Wind")
 @export var wind_direction := Vector2(1.0, 0.35):
 	set(v):
@@ -76,6 +82,13 @@ var _origin := Vector3.ZERO
 ## nodes in group "no_grass" (meta "no_grass_radius"), e.g. the greenhouse's
 ## floor (world/greenhouse.gd).
 var _holes: Array[Vector3] = []
+## True for the far layer (made by the main field, _make_far_layer()).
+var far_layer := false
+var _near_distance := 0.0
+## The ground (world/forest_floor.gdshader) that shows this field's grass as
+## a grassy carpet: its material and which of its two slots this field uses
+## (the east forest's field, which follows the terrain, uses b).
+const GROUND_MAT := "res://world/materials/ground.tres"
 
 
 func _ready() -> void:
@@ -83,8 +96,16 @@ func _ready() -> void:
 	material.shader = load("res://world/grass.gdshader")
 	for p in ["wind_direction", "wind_strength", "wind_speed", "wave_scale", "gust_strength", "gust_scale", "flutter"]:
 		material.set_shader_parameter(p, get(p))
-	material.set_shader_parameter("fade_start", view_distance - 10.0)
-	material.set_shader_parameter("fade_end", view_distance)
+	if far_layer:
+		material.set_shader_parameter("fade_start", view_distance - 25.0)
+		material.set_shader_parameter("fade_end", view_distance)
+		material.set_shader_parameter("appear_start", _near_distance - 12.0)
+		material.set_shader_parameter("appear_end", _near_distance - 2.0)
+	else:
+		material.set_shader_parameter("fade_start", view_distance - 10.0)
+		material.set_shader_parameter("fade_end", view_distance)
+		_show_on_ground()
+		_make_far_layer()
 	_build.call_deferred()
 	# Darken with the day-night cycle like the rest of the world.
 	var clock := get_tree().get_first_node_in_group("day_night")
@@ -95,6 +116,45 @@ func _ready() -> void:
 func _set_param(p: String, v: Variant) -> void:
 	if material:
 		material.set_shader_parameter(p, v)
+	for c in get_children():
+		if c.get("far_layer") == true:
+			c.call("_set_param", p, v)
+
+
+## The far layer: the same field, sparser, simpler tufts, from where the
+## blades end out to far_distance.
+func _make_far_layer() -> void:
+	if far_distance <= view_distance or far_density <= 0.0:
+		return
+	var far := Node3D.new()
+	far.name = "Far"
+	far.set_script(get_script())
+	far.set("far_layer", true)
+	far.set("_near_distance", view_distance)
+	for p in ["density_map", "area_size", "min_height", "max_height", "follow_terrain",
+			"wind_direction", "wind_strength", "wind_speed", "wave_scale", "gust_strength", "gust_scale", "flutter"]:
+		far.set(p, get(p))
+	far.set("chunk_size", 32.0)
+	far.set("density", far_density)
+	far.set("view_distance", far_distance)
+	far.set("far_distance", 0.0)
+	far.set("seed", seed + 1)
+	add_child(far)
+
+
+## Tells the ground where this field's grass grows (world/forest_floor.gdshader).
+func _show_on_ground() -> void:
+	if not density_map or not ResourceLoader.exists(GROUND_MAT):
+		return
+	var gm := load(GROUND_MAT) as ShaderMaterial
+	if gm == null:
+		return
+	var slot := "b" if follow_terrain else "a"
+	var corner := global_position - Vector3(area_size, 0.0, area_size) * 0.5
+	gm.set_shader_parameter("grass_map_" + slot, density_map)
+	gm.set_shader_parameter("grass_rect_" + slot, Vector4(corner.x, corner.z, area_size, 0.0))
+	for p in ["wind_direction", "wind_speed", "wave_scale", "gust_scale"]:
+		gm.set_shader_parameter(p, get(p))
 
 
 func _build() -> void:
@@ -108,8 +168,11 @@ func _build() -> void:
 	_map_w = img.get_width()
 	_map_h = img.get_height()
 	for s in SHAPES:
-		_meshes.append(Tuft.build(22 if not s[1] else 16, 0.62 if not s[1] else 0.5, s[0], s[1]))
-	_origin = position
+		if far_layer:
+			_meshes.append(Tuft.build_far(7 if not s[1] else 5, 0.8 if not s[1] else 0.6, s[0], s[1]))
+		else:
+			_meshes.append(Tuft.build(22 if not s[1] else 16, 0.62 if not s[1] else 0.5, s[0], s[1]))
+	_origin = position if not far_layer else (get_parent() as Node3D).position
 	for n in get_tree().get_nodes_in_group("no_grass"):
 		if n is Node3D:
 			var at := to_local((n as Node3D).global_position)
@@ -117,7 +180,9 @@ func _build() -> void:
 	if follow_terrain:
 		Terrain.height(0.0, 0.0)  # its noise is set up here, not on a worker
 	# What's around the camera right away; the rest streams in (_process).
-	_stream(9999)
+	# (The far layer always streams, a chunk at a time, off the main thread:
+	# it's far off, so it can come in over the first second or so.)
+	_stream(9999 if not far_layer else 1)
 
 
 ## Chunks are built when the camera comes within reach of them and freed
@@ -134,7 +199,7 @@ func _stream(budget: int) -> void:
 	var moved := _sorted_at.distance_to(at)
 	if moved > chunk_size * 0.25:
 		# After a jump (a load, a teleport) fill in round the camera at once.
-		if moved > reach:
+		if moved > reach and not far_layer:
 			budget = 9999
 		_sorted_at = at
 		var half := area_size / 2.0
@@ -204,7 +269,9 @@ func _chunk_buffers(c: Vector2i) -> Array:
 		var x := x0 + rng.randf() * chunk_size
 		var z := z0 + rng.randf() * chunk_size
 		var m := _sample(x, z)
-		if rng.randf() >= m.x:
+		# (The far layer is relatively thicker where the grass is thin, so
+		# thin forest grass still shows far off.)
+		if rng.randf() >= (sqrt(m.x) if far_layer else m.x):
 			continue
 		var holed := false
 		for hole in _holes:

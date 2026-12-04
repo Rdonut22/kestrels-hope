@@ -36,6 +36,9 @@ var tower: MeshInstance3D
 var tower_body: StaticBody3D
 var floor_y := 0.0
 
+## The shell's weathered material (world/greenhouse_tower_shell.gdshader);
+## world/greenhouse.gd sets its daytime glow ("fill").
+var shell_material: ShaderMaterial
 var _panel: StandardMaterial3D
 var _glow: StandardMaterial3D
 
@@ -169,7 +172,10 @@ func _cut_doorway() -> void:
 	var box := global_transform * Transform3D(Basis(), Vector3(0, door_height * 0.5, -dz))
 	mat.set_shader_parameter("door_space", Projection(box.affine_inverse()))
 	mat.set_shader_parameter("door_half", Vector3(door_width * 0.5, door_height * 0.5, (door_reach - half_z) * 0.5 + 0.05))
+	mat.set_shader_parameter("moss_tex", load("res://world/models/greenhouse/moss_albedo.jpg"))
+	mat.set_shader_parameter("base_y", floor_y)
 	tower.material_override = mat
+	shell_material = mat
 
 
 func _build_collision() -> void:

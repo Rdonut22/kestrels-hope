@@ -56,6 +56,30 @@ static func build(blades := 14, spread := 0.36, seed := 1, short := false) -> Ar
 	return st.commit()
 
 
+## A cheap tuft for far off (world/grass_field.gd's far layer): `blades`
+## broad single-triangle blades, 1 triangle each.
+static func build_far(blades := 6, spread := 0.7, seed := 1, short := false) -> ArrayMesh:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = seed
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for b in blades:
+		var ang := rng.randf() * TAU
+		var r := sqrt(rng.randf()) * spread * 0.5
+		var base := Vector3(cos(ang) * r, 0.0, sin(ang) * r)
+		var height := rng.randf_range(0.55, 1.0) * (0.55 if short else 1.0)
+		var width := rng.randf_range(0.14, 0.22)
+		var out := Vector3(cos(ang), 0.0, sin(ang)).rotated(Vector3.UP, rng.randf_range(-0.6, 0.6))
+		var facing := out.rotated(Vector3.UP, PI / 2.0 + rng.randf_range(-0.5, 0.5))
+		var tip := base + Vector3(0.0, height, 0.0) + out * rng.randf_range(0.1, 0.3) * height
+		var shade: Color = SHADES[rng.randi() % SHADES.size()]
+		var normal := out.cross(facing).normalized()
+		if normal.y < 0.0:
+			normal = -normal
+		_tri(st, base - facing * width, base + facing * width, tip, 0.0, 0.0, 1.0, shade, rng.randf(), normal)
+	return st.commit()
+
+
 static func _tri(st: SurfaceTool, p0: Vector3, p1: Vector3, p2: Vector3, h0: float, h1: float, h2: float,
 		col: Color, rnd: float, n: Vector3) -> void:
 	for v in [[p0, h0], [p1, h1], [p2, h2]]:
