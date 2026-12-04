@@ -4650,29 +4650,29 @@ func _grass_map_east(trunks: Array, glades: FastNoiseLite, village: Vector2) -> 
 func _build_far_mountains(site: Node3D, ground_y: float) -> void:
 	var root := _add(site, Node3D.new(), "FarMountains")
 	# The user's two ridges (world/mountains/models/ridge_green.glb and
-	# ridge_grey.glb): their own textures through the far ridge shader.
+	# ridge_grey.glb) and their plain versions, as rebuilt by
+	# tools/make_ridges.gd (world/mountains/ridge_*.res: no holes or cracks,
+	# with levels of detail): their own textures through the far ridge
+	# shader. The plain ones carry their colour baked on
+	# (ridge_*_plain_color.png).
 	var kinds := {}
 	for n in ["green", "grey", "green_plain", "grey_plain"]:
-		var scene := load("res://world/mountains/models/ridge_%s.glb" % n) as PackedScene
-		var inst := scene.instantiate()
-		var mi := inst.find_children("*", "MeshInstance3D", true, false)[0] as MeshInstance3D
-		var mesh: Mesh = mi.mesh
+		var mesh: Mesh = load("res://world/mountains/ridge_%s.res" % n)
 		var colour: String = n.get_slice("_", 0)
-		var mat_path := "res://world/materials/far_ridge_%s.tres" % colour
-		var mat: ShaderMaterial
-		if ResourceLoader.exists(mat_path) and kinds.has(colour):
-			mat = kinds[colour][1]
+		var mat := ShaderMaterial.new()
+		mat.shader = load("res://world/far_ridge.gdshader")
+		var tex := "res://world/mountains/models/ridge_%s_%d." + ("jpg" if colour == "green" else "webp")
+		if n.ends_with("_plain"):
+			mat.set_shader_parameter("albedo_tex", load("res://world/mountains/ridge_%s_color.png" % n))
+			mat.set_shader_parameter("baked", 1.0)
 		else:
-			var src := mesh.surface_get_material(0) as BaseMaterial3D
-			mat = ShaderMaterial.new()
-			mat.shader = load("res://world/far_ridge.gdshader")
-			if src:
-				mat.set_shader_parameter("albedo_tex", src.albedo_texture)
-				mat.set_shader_parameter("normal_tex", src.normal_texture)
-				mat.set_shader_parameter("orm_tex", src.roughness_texture)
-			_save_resource(mat, mat_path)
+			mat.set_shader_parameter("albedo_tex", load(tex % [n, 0]))
+			mat.set_shader_parameter("normal_tex", load(tex % [n, 2]))
+			mat.set_shader_parameter("orm_tex", load(tex % [n, 1]))
+		mat.set_shader_parameter("detail_tex", load("res://world/cliffs/textures/cliff_rock_tile.png"))
+		mat.set_shader_parameter("detail_nrm", load("res://world/cliffs/textures/cliff_rock_tile_normal.png"))
+		_save_resource(mat, "res://world/materials/far_ridge_%s.tres" % n)
 		kinds[n] = [mesh, mat]
-		inst.free()
 	# Clusters of ridges at random bearings round the map, with gaps between
 	# and the odd one on its own: each ridge its own distance (1.2-3.3 km),
 	# width, height (low hills to towering peaks), depth and sinking, turned
