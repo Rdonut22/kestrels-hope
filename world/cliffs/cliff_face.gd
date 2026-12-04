@@ -83,6 +83,7 @@ func _ready() -> void:
 	_mat.shader = SHADER
 	_mat.set_shader_parameter("rock_tex", load(ROCK_TEX))
 	_mat.set_shader_parameter("rock_nrm", load(ROCK_NRM))
+	_mat.set_shader_parameter("floor_tex", load("res://world/textures/forest_floor/color.jpg"))
 	_mat.set_shader_parameter("sea_y", global_position.y + Line.SEA)
 	_mat.set_shader_parameter("fall_x", fall_x)
 	_tint(_mat)

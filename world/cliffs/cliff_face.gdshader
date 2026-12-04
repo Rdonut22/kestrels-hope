@@ -19,6 +19,9 @@ render_mode cull_back;
 
 uniform sampler2D rock_tex : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D rock_nrm : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
+// The forest floor (as on the ground above): on the lip and ledges.
+uniform sampler2D floor_tex : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform float floor_tile = 2.6;
 // Metres per repeat of the rock texture (and its second, larger copy).
 uniform float tile = 6.0;
 uniform float tile_big = 23.0;
@@ -141,8 +144,13 @@ void fragment() {
 	float up = smoothstep(0.45, 0.8, n.y);
 	float patch = fbm(wp.xz * 0.15 + vec2(wp.y * 0.1));
 	float green = up * smoothstep(0.3, 0.55, patch + 0.25 * up) * smoothstep(9.0, 16.0, above_sea);
+	// (Near the lip it's the ground's own forest floor running over the
+	// edge; lower down, moss and grass tufts on the ledges.)
+	vec3 earth = texture(floor_tex, wp.xz / floor_tile).rgb;
 	vec3 veg = mix(moss, grass, smoothstep(0.4, 0.7, noise(wp.xz * 0.6))) * (0.45 + 1.0 * lum);
-	col = mix(col, veg, green * 0.8);
+	veg = mix(veg, earth, 1.0 - smoothstep(0.02, 0.08, COLOR.b));
+	float lip = (1.0 - smoothstep(0.01, 0.04, COLOR.b)) * smoothstep(0.2, 0.6, n.y);
+	col = mix(col, veg, max(green * 0.8, lip));
 
 	// The sea's marks: a pale band of salt and barnacles, then black-green
 	// weed and wet rock where the waves break.
