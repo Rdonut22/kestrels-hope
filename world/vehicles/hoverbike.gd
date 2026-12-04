@@ -363,10 +363,10 @@ var _click: AudioStreamPlayer3D
 ## louder with speed, and a little louder again while accelerating.
 const SOUND_START := "res://audio/hoverbike/start.wav"
 const SOUND_RUNNING := "res://audio/hoverbike/running.wav"
-const START_DB := -24.0
+const START_DB := -30.0
 const IDLE_DB := -30.0           # stopped or slow
-const SPEED_DB := 10.0           # extra at top speed (boost speed: a little more)
-const ACCEL_DB := 3.0            # extra while accelerating
+const SPEED_DB := 6.0           # extra at top speed (boost speed: a little more)
+const ACCEL_DB := 1.5            # extra while accelerating
 const RUN_FADE_IN_AT := 5.5      # seconds into the start-up the loop starts
 const RUN_FADE_IN := 2.0
 const RUN_FADE_OUT := 0.5        # shutting down (the power-down sound takes over)
