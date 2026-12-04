@@ -29,6 +29,7 @@ func _ready() -> void:
 	_build_ship()
 	_build_ui()
 	_start_music()
+	Game.state().prefetch(NEXT_SCENE)
 
 
 func _build_space() -> void:
@@ -120,4 +121,4 @@ func _leave(duration: float) -> void:
 	# The ship scene reads this and plays the montage and the quarters
 	# scene (ship/opening_cinematic.gd).
 	get_tree().root.set_meta("opening_cinematic", true)
-	get_tree().change_scene_to_file(NEXT_SCENE)
+	Game.state().change_scene(NEXT_SCENE)

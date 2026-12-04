@@ -26,6 +26,11 @@ func _ready() -> void:
 	_setup_camera(seat)
 	_build_ui()
 	_start_music()
+	# Load where the buttons lead in the background while the title shows:
+	# the saved game's scene, or the ship for a new game. (The crash site is
+	# already loaded: it's the title's backdrop.)
+	var saved: String = Game.state().saved_scene() if Game.state().has_save() else ""
+	Game.state().prefetch(saved if not saved.is_empty() else "res://main.tscn")
 
 
 func _quiet_world() -> void:
@@ -332,15 +337,28 @@ func _go(scene: String, load_save := false) -> void:
 		return
 	_starting = true
 	var tw := create_tween().set_parallel()
-	tw.tween_property(_fade, "color:a", 1.0, 1.5)
+	tw.tween_property(_fade, "color:a", 1.0, 0.6)
 	if _music:
-		tw.tween_property(_music, "volume_db", -40.0, 1.5)
+		tw.tween_property(_music, "volume_db", -40.0, 0.6)
 	await tw.finished
+	_show_loading()
+	# Let the black screen and "Loading" draw before the load takes over.
+	await get_tree().process_frame
+	await get_tree().process_frame
 	if load_save and Game.state().load_game():
 		return
 	if load_save:
 		Game.state().reset()
-	get_tree().change_scene_to_file(scene)
+	Game.state().change_scene(scene)
+
+
+func _show_loading() -> void:
+	var l := Label.new()
+	l.text = "Loading..."
+	l.add_theme_font_size_override("font_size", 26)
+	l.add_theme_color_override("font_color", Color(1.0, 0.93, 0.86, 0.75))
+	_fade.add_child(l)
+	l.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT, Control.PRESET_MODE_MINSIZE, 36)
 
 
 func _on_new_game() -> void:

@@ -106,6 +106,9 @@ const TRANSIENT_FLAGS := ["wake_after_crash"]
 
 var _autosave_queued := false
 var _loading := false
+## Scenes loading in the background (prefetch()), by path; each holds the
+## loaded scene once change_scene() has taken it, until the change is done.
+var _prefetch := {}
 
 
 func _ready() -> void:
@@ -314,6 +317,30 @@ func has_save() -> bool:
 	return FileAccess.file_exists(SAVE_PATH)
 
 
+## The scene the saved game is in ("" with no usable save).
+func saved_scene() -> String:
+	return String(_read_save().get("scene", ""))
+
+
+## Starts loading a scene in the background (the title screen does this for
+## where its buttons lead), so change_scene() needn't wait for it.
+func prefetch(path: String) -> void:
+	if path.is_empty() or _prefetch.has(path) or not ResourceLoader.exists(path):
+		return
+	if ResourceLoader.load_threaded_request(path) == OK:
+		_prefetch[path] = null
+
+
+## Changes to a scene, using its background load if one was started (waiting
+## for it to finish if it hasn't yet).
+func change_scene(path: String) -> void:
+	if _prefetch.has(path) and _prefetch[path] == null:
+		# Held here so change_scene_to_file finds it already loaded.
+		_prefetch[path] = ResourceLoader.load_threaded_get(path)
+	get_tree().change_scene_to_file(path)
+	get_tree().create_timer(5.0).timeout.connect(func() -> void: _prefetch.erase(path))
+
+
 ## True when the game can be saved right now: in a playable scene, Gana
 ## present, no cinematic (the landing) running, and not the title screen's
 ## crash-site preview.
@@ -441,7 +468,7 @@ func load_game() -> bool:
 	if data.has("hour"):
 		spawn["hour"] = data["hour"]
 	get_tree().root.set_meta("load_spawn", spawn)
-	get_tree().change_scene_to_file(data["scene"])
+	change_scene(data["scene"])
 	_loading = false
 	return true
 
