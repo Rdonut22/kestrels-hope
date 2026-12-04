@@ -25,8 +25,10 @@ extends Node3D
 ## Beyond view_distance, a sparse layer of simple tufts carries on out to
 ## here (0: none), so the meadow doesn't stop at bare ground. It grows up
 ## as the blades sink. Made at run time as a child GrassField (far_layer).
-## Off for now: streaming its chunks seemed to make riding the bike stutter.
-@export var far_distance := 0.0
+## Unlike the blades it isn't streamed: every chunk is built once, in the
+## background as the scene starts (nearest first), and kept, so nothing is
+## built or freed while riding about.
+@export var far_distance := 110.0
 ## Tufts per square metre in the far layer, where the map is fully red.
 @export_range(0.0, 4.0) var far_density := 0.8
 @export_group("Wind")
@@ -135,7 +137,7 @@ func _make_far_layer() -> void:
 	for p in ["density_map", "area_size", "min_height", "max_height", "follow_terrain",
 			"wind_direction", "wind_strength", "wind_speed", "wave_scale", "gust_strength", "gust_scale", "flutter"]:
 		far.set(p, get(p))
-	far.set("chunk_size", 32.0)
+	far.set("chunk_size", 48.0)
 	far.set("density", far_density)
 	far.set("view_distance", far_distance)
 	far.set("far_distance", 0.0)
@@ -193,6 +195,9 @@ func _build() -> void:
 func _stream(budget: int) -> void:
 	if _map.is_empty():
 		return
+	if far_layer:
+		_stream_far()
+		return
 	var cam := get_viewport().get_camera_3d()
 	var eye := to_local(cam.global_position) if cam else Vector3.ZERO
 	var at := Vector2(eye.x, eye.z)
@@ -248,6 +253,43 @@ func _stream(budget: int) -> void:
 			_job_chunk = c
 			_job_task = WorkerThreadPool.add_task(func() -> void: _job_bufs = _chunk_buffers(c), false, "grass chunk")
 			return
+
+
+## The far layer: all its chunks, built one at a time on a worker thread,
+## nearest the camera first, and then kept (no frees, no rebuilds).
+var _far_queued := false
+
+func _stream_far() -> void:
+	var cam := get_viewport().get_camera_3d()
+	var eye := to_local(cam.global_position) if cam else Vector3.ZERO
+	var at := Vector2(eye.x, eye.z)
+	if not _far_queued:
+		_far_queued = true
+		var n := int(ceil(area_size / chunk_size))
+		for cz in n:
+			for cx in n:
+				_pending.append(Vector2i(cx, cz))
+		_sorted_at = Vector2(INF, INF)
+	if _pending.is_empty() and _job_task < 0:
+		set_process(false)
+		return
+	# Nearest first, re-sorted as the camera moves.
+	if _sorted_at.distance_to(at) > chunk_size:
+		_sorted_at = at
+		_pending.sort_custom(func(p: Vector2i, q: Vector2i) -> bool:
+			return _centre(p).distance_squared_to(at) < _centre(q).distance_squared_to(at))
+	if _job_task >= 0:
+		if not WorkerThreadPool.is_task_completed(_job_task):
+			return
+		WorkerThreadPool.wait_for_task_completion(_job_task)
+		_job_task = -1
+		_built[_job_chunk] = _make_chunk(_job_chunk, _job_bufs)
+		_job_chunk = Vector2i(-1, -1)
+		_job_bufs = []
+	if not _pending.is_empty():
+		var c: Vector2i = _pending.pop_front()
+		_job_chunk = c
+		_job_task = WorkerThreadPool.add_task(func() -> void: _job_bufs = _chunk_buffers(c), false, "far grass chunk")
 
 
 func _centre(c: Vector2i) -> Vector2:
