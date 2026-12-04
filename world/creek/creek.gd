@@ -44,6 +44,7 @@ const Terrain := preload("res://world/east_terrain.gd")
 const Cliff := preload("res://world/cliffs/cliff_line.gd")
 const GROUND_MAT := "res://world/materials/ground.tres"
 const SHRUBS := ["res://world/shrubs/shrub_small.glb", "res://world/shrubs/shrub_medium.glb"]
+const SHRUB_MAT := "res://world/shrubs/shrub_material.tres"
 const SHRUBS_FAR := ["res://world/shrubs/shrub_small_far.glb", "res://world/shrubs/shrub_medium_far.glb"]
 const ROCK_SHADER := preload("res://world/cliffs/cliff_face.gdshader")
 
@@ -423,10 +424,16 @@ func _dress(node: Node3D, s0: float, s1: float, centre: Vector2, rng: RandomNumb
 		xfs.assign(plants[k])
 		if xfs.is_empty():
 			continue
+		# (The forest's own shrub material: the models carry none.)
+		var mat: Material = load(SHRUB_MAT)
 		if _shrubs[k]:
-			node.add_child(_multimesh("Plants%d" % k, _shrubs[k], xfs, centre, 0.0, dress_range))
+			var mm := _multimesh("Plants%d" % k, _shrubs[k], xfs, centre, 0.0, dress_range)
+			mm.material_override = mat
+			node.add_child(mm)
 		if _shrubs_far[k]:
-			node.add_child(_multimesh("PlantsFar%d" % k, _shrubs_far[k], xfs, centre, dress_range, far_range * 0.5))
+			var mm := _multimesh("PlantsFar%d" % k, _shrubs_far[k], xfs, centre, dress_range, far_range * 0.5)
+			mm.material_override = mat
+			node.add_child(mm)
 
 
 ## The strip's height: the ground, dipping under the laid bed (within
