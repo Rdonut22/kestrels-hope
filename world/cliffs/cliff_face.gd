@@ -184,8 +184,11 @@ func _plan() -> void:
 		_lut[k] = li
 	var x := Line.X0 - 40.0
 	while x < Line.X1 + 40.0:
-		x += rng.randf_range(15.0, 45.0)
-		_gullies.append([x, rng.randf_range(1.5, 4.5), rng.randf_range(1.5, 6.0), rng.randf_range(-0.08, 0.08)])
+		# Uneven: some close together, some far apart; narrow clefts and
+		# wide, deep coves.
+		x += lerpf(8.0, 75.0, pow(rng.randf(), 1.6))
+		var big := pow(rng.randf(), 2.0)
+		_gullies.append([x, lerpf(1.2, 9.0, big) * rng.randf_range(0.7, 1.3), lerpf(1.5, 10.0, big) * rng.randf_range(0.6, 1.2), rng.randf_range(-0.1, 0.1)])
 		# Small joints between the big ones, notching the lip.
 		if rng.randf() < 0.7:
 			_gullies.append([x + rng.randf_range(5.0, 12.0), rng.randf_range(0.6, 1.4), rng.randf_range(0.8, 2.2), 0.0])
@@ -194,8 +197,11 @@ func _plan() -> void:
 	for g in _gullies:
 		if float(g[1]) > 1.4 and rng.randf() < 0.3:
 			_faults.append([float(g[0]), rng.randf_range(2.0, 12.0) * (1.0 if rng.randf() < 0.5 else -1.0)])
-	for cx in [70.0, 455.0, 760.0]:
-		_caves.append([cx + rng.randf_range(-20.0, 20.0), rng.randf_range(5.0, 9.0), rng.randf_range(7.0, 13.0), rng.randf_range(5.0, 9.0)])
+	var cx := Line.X0 + rng.randf_range(20.0, 90.0)
+	while cx < Line.X1:
+		if absf(cx - fall_x) > 25.0:
+			_caves.append([cx, rng.randf_range(3.0, 9.0), rng.randf_range(5.0, 16.0), rng.randf_range(4.0, 9.0)])
+		cx += rng.randf_range(50.0, 220.0)
 
 
 ## The bed at bedding height yb (its index).

@@ -22,6 +22,9 @@ const DROP := 2.5
 
 static var _wobble: FastNoiseLite
 static var _coves: FastNoiseLite
+## Headlands jutting out to sea: [x, half-width, reach], at uneven spacing,
+## each a different size (none near the creek's mouth).
+static var _heads: Array = []
 
 
 ## The edge's z at x: around z = -234, in broad bays and headlands (up to
@@ -39,8 +42,20 @@ static func edge_z(x: float) -> float:
 		_coves.seed = 902
 		_coves.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
 		_coves.frequency = 0.03
+		var rng := RandomNumberGenerator.new()
+		rng.seed = 6613
+		var hx := X0 + rng.randf_range(10.0, 80.0)
+		while hx < X1 + 40.0:
+			var w := rng.randf_range(16.0, 60.0)
+			if absf(hx - 240.0) > 70.0 + w:
+				_heads.append([hx, w, w * rng.randf_range(0.22, 0.42)])
+			hx += w + rng.randf_range(25.0, 150.0)
 	x = clampf(x, X0, X1)
 	var z := -234.0 + _wobble.get_noise_1d(x) * 45.0 + _coves.get_noise_1d(x) * 14.0
+	for h in _heads:
+		var u := absf(x - float(h[0])) / float(h[1])
+		if u < 1.0:
+			z -= float(h[2]) * (1.0 - smoothstep(0.25, 1.0, u))
 	# The creek's mouth: keep the land up to the creek's end (z = -225).
 	var creek := 1.0 - smoothstep(10.0, 40.0, absf(x - 240.0))
 	return minf(z, lerpf(z, -232.0, creek))

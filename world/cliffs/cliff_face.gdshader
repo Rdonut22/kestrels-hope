@@ -30,10 +30,10 @@ uniform float normal_strength = 1.2;
 uniform float sea_y = -85.0;
 uniform float fall_x = 240.0;
 // The beds' colours.
-uniform vec3 sandstone : source_color = vec3(0.66, 0.56, 0.43);
-uniform vec3 slate : source_color = vec3(0.47, 0.47, 0.46);
-uniform vec3 ironstone : source_color = vec3(0.6, 0.44, 0.33);
-uniform vec3 limestone : source_color = vec3(0.66, 0.64, 0.6);
+uniform vec3 sandstone : source_color = vec3(0.52, 0.44, 0.33);
+uniform vec3 slate : source_color = vec3(0.37, 0.36, 0.34);
+uniform vec3 ironstone : source_color = vec3(0.5, 0.37, 0.27);
+uniform vec3 limestone : source_color = vec3(0.56, 0.53, 0.47);
 uniform vec3 grass : source_color = vec3(0.34, 0.47, 0.17);
 uniform vec3 moss : source_color = vec3(0.26, 0.36, 0.12);
 uniform vec3 lichen : source_color = vec3(0.78, 0.74, 0.5);
@@ -133,7 +133,7 @@ void fragment() {
 	float lam2 = noise(vec2(bed_y * 9.0, (wp.x + wp.z) * 0.06 + 3.0));
 	float blotch = fbm((wp.xz + vec2(wp.y * 0.7)) * 0.05);
 	// (The beds' colours only lean the rock one way or another.)
-	bed = mix(vec3(0.53, 0.51, 0.48), bed, 0.55 + 0.45 * blotch_seed(bed_id));
+	bed = mix(vec3(0.43, 0.41, 0.37), bed, 0.55 + 0.45 * blotch_seed(bed_id));
 	vec3 col = bed * (0.25 + 1.35 * lum) * mix(vec3(1.0), scan_tint, 0.35);
 	col *= 0.92 + 0.1 * lam + 0.05 * lam2;
 	col *= 0.85 + 0.3 * blotch;
@@ -161,16 +161,28 @@ void fragment() {
 	col = mix(col, lichen * (0.7 + 0.4 * lum), lich * 0.45 * smoothstep(14.0, 22.0, above_sea) * (1.0 - wet));
 
 	// Grass and moss on what faces up: ledges, the lip, the stacks' tops.
-	float up = smoothstep(0.45, 0.8, n.y);
+	float up = smoothstep(0.25, 0.7, n.y);
 	float patch = fbm(wp.xz * 0.15 + vec2(wp.y * 0.1));
-	float green = up * smoothstep(0.3, 0.55, patch + 0.25 * up) * smoothstep(9.0, 16.0, above_sea);
+	float green = up * smoothstep(0.3, 0.5, patch + 0.3 * up) * smoothstep(9.0, 16.0, above_sea);
+	// Big green drapes down the upper face in places (grass and moss on
+	// the steep slopes under the lip), ragged at their lower edges.
+	float drape_len = 0.12 + 0.35 * fbm(vec2(wp.x * 0.012, 4.0));
+	float drape = smoothstep(0.45, 0.62, fbm(vec2(wp.x * 0.02 + wp.z * 0.01, 9.0)))
+		* (1.0 - smoothstep(drape_len - 0.06, drape_len + 0.04 * fbm(wp.xz * 0.2 + wp.y * 0.3), COLOR.b));
+	green = max(green, drape * smoothstep(0.35, 0.6, patch + 0.25));
 	// (Near the lip it's the ground's own forest floor running over the
 	// edge; lower down, moss and grass tufts on the ledges.)
 	vec3 earth = texture(floor_tex, wp.xz / floor_tile).rgb;
 	vec3 veg = mix(moss, grass, smoothstep(0.4, 0.7, noise(wp.xz * 0.6))) * (0.45 + 1.0 * lum);
 	veg = mix(veg, earth, 1.0 - smoothstep(0.02, 0.08, COLOR.b));
 	float lip = (1.0 - smoothstep(0.01, 0.04, COLOR.b)) * smoothstep(0.2, 0.6, n.y);
-	col = mix(col, veg, max(green * 0.8, lip));
+	col = mix(col, veg, max(green * 0.85, lip));
+	// Under the turf at the top: a band of brown earth, its depth varying,
+	// washed down in muddy streaks.
+	float soil_depth = 0.02 + 0.05 * fbm(vec2(wp.x * 0.03, 1.0));
+	float soil = (1.0 - smoothstep(soil_depth - 0.01, soil_depth + 0.02, COLOR.b + 0.03 * streak)) * (1.0 - lip);
+	vec3 earth_col = vec3(0.27, 0.2, 0.13) * (0.75 + 0.5 * noise(wp.xz * 2.0 + wp.y));
+	col = mix(col, earth_col, soil * 0.85);
 
 	// The sea's marks: a pale band of salt and barnacles, then black-green
 	// weed and wet rock where the waves break.
