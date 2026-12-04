@@ -27,10 +27,10 @@ uniform float normal_strength = 1.2;
 uniform float sea_y = -85.0;
 uniform float fall_x = 240.0;
 // The beds' colours.
-uniform vec3 sandstone : source_color = vec3(0.72, 0.6, 0.45);
-uniform vec3 slate : source_color = vec3(0.47, 0.49, 0.5);
-uniform vec3 ironstone : source_color = vec3(0.62, 0.43, 0.3);
-uniform vec3 limestone : source_color = vec3(0.8, 0.78, 0.72);
+uniform vec3 sandstone : source_color = vec3(0.6, 0.55, 0.47);
+uniform vec3 slate : source_color = vec3(0.47, 0.47, 0.46);
+uniform vec3 ironstone : source_color = vec3(0.56, 0.47, 0.4);
+uniform vec3 limestone : source_color = vec3(0.66, 0.64, 0.6);
 uniform vec3 grass : source_color = vec3(0.34, 0.47, 0.17);
 uniform vec3 moss : source_color = vec3(0.26, 0.36, 0.12);
 uniform vec3 lichen : source_color = vec3(0.78, 0.74, 0.5);
@@ -62,6 +62,10 @@ float fbm(vec2 p) {
 		a *= 0.5;
 	}
 	return v / 0.9375;
+}
+
+float blotch_seed(float id) {
+	return fract(id * 7.31);
 }
 
 // The texture seen from three sides, blended by the surface's facing.
@@ -118,8 +122,10 @@ void fragment() {
 	float lam = noise(vec2(bed_y * 3.1, (wp.x + wp.z) * 0.02));
 	float lam2 = noise(vec2(bed_y * 9.0, (wp.x + wp.z) * 0.06 + 3.0));
 	float blotch = fbm((wp.xz + vec2(wp.y * 0.7)) * 0.05);
-	vec3 col = bed * (0.55 + 0.75 * lum) * mix(vec3(1.0), scan_tint, 0.35);
-	col *= 0.86 + 0.18 * lam + 0.08 * lam2;
+	// (The beds' colours only lean the rock one way or another.)
+	bed = mix(vec3(0.53, 0.51, 0.48), bed, 0.6 + 0.3 * blotch_seed(bed_id));
+	vec3 col = bed * (0.25 + 1.35 * lum) * mix(vec3(1.0), scan_tint, 0.35);
+	col *= 0.92 + 0.1 * lam + 0.05 * lam2;
 	col *= 0.85 + 0.3 * blotch;
 
 	// Rain stains running down from the ledges.
@@ -135,8 +141,8 @@ void fragment() {
 	float up = smoothstep(0.45, 0.8, n.y);
 	float patch = fbm(wp.xz * 0.15 + vec2(wp.y * 0.1));
 	float green = up * smoothstep(0.3, 0.55, patch + 0.25 * up) * smoothstep(9.0, 16.0, above_sea);
-	vec3 veg = mix(moss, grass, smoothstep(0.4, 0.7, noise(wp.xz * 0.6))) * (0.7 + 0.5 * lum);
-	col = mix(col, veg, green);
+	vec3 veg = mix(moss, grass, smoothstep(0.4, 0.7, noise(wp.xz * 0.6))) * (0.45 + 1.0 * lum);
+	col = mix(col, veg, green * 0.8);
 
 	// The sea's marks: a pale band of salt and barnacles, then black-green
 	// weed and wet rock where the waves break.

@@ -49,7 +49,7 @@ const FAR_LIP_ROWS := [0.0, 1.2, 4.0]
 const UNDER := 6.0
 ## How far out from the edge line the face stands, on average, and never
 ## less than (the ground's own drop lies behind FLOOR).
-const BASE := 4.5
+const BASE := 2.6
 const FLOOR := 0.6
 ## The bedding is laid out from Y_MAX down, in steps of 1 / LUT_RES metres.
 const Y_MIN := -140.0
@@ -162,7 +162,7 @@ func _plan() -> void:
 	var y := Y_MAX
 	var last_hard := 0.0
 	while y > Y_MIN:
-		var thick := rng.randf_range(1.5, 7.0)
+		var thick := rng.randf_range(2.0, 9.0)
 		# Hard and soft beds alternate more often than not.
 		var hard := rng.randf_range(-1.0, 1.0)
 		if rng.randf() < 0.6:
@@ -218,12 +218,15 @@ func _raw(x: float, y: float, yb: float, d: float, gl: Array) -> float:
 	# The bed: hard ones stand out, soft ones are worn back, each drifting
 	# along the coast; hard ones broken into blocks.
 	var drift := 0.55 + 0.9 * (_broad.get_noise_2d(x, float(i) * 37.0) * 0.5 + 0.5)
-	var f := BASE + hard * 1.6 * drift + 0.03 * d
+	var f := BASE + hard * 2.2 * drift + 0.03 * d
 	if hard > 0.0:
 		f += (_hash(float(i), floor((x + float(i) * 13.7) / _l_block[i])) - 0.5) * 1.1 * hard
 	# Buttresses, and rough rock.
-	f += 1.6 * _broad.get_noise_2d(x * 4.0, 500.0)
-	f += _noise.get_noise_2d(x, yb * 1.3) * 0.6
+	f += 2.4 * _broad.get_noise_2d(x * 4.0, 500.0)
+	# Rough rock, and big irregular bulges and hollows (so the face isn't
+	# a straight wall between the beds).
+	f += _noise.get_noise_2d(x, yb * 1.3) * 0.8
+	f += _broad.get_noise_2d(x * 6.0, yb * 3.0) * 2.2
 	# Joints worn into gullies (shallower at the lip).
 	for g in gl:
 		var u := (x - float(g[0]) - float(g[3]) * d) / float(g[1])
@@ -310,8 +313,11 @@ func _piece(x0: float, x1: float, spacing: Vector2) -> Array:
 				# The lip: a rounded brow from the ground's edge out over
 				# the drop; at the waterfall, a sharp brink.
 				var s := d / lip_d
-				var brow := lip_f * (1.0 - pow(1.0 - s, 2.4)) - 0.05 * (1.0 - s)
-				var brink := lip_f * s - 0.05 * (1.0 - s)
+				# (The brow rolls over steeply; any jutting bed starts
+				# below it, as a ledge.)
+				var reach := minf(lip_f, 1.4)
+				var brow := reach * (1.0 - pow(1.0 - s, 2.0)) - 0.05 * (1.0 - s)
+				var brink := reach * s - 0.05 * (1.0 - s)
 				f = lerpf(brow, brink, m)
 			else:
 				f = _face(x, y, d, gl, m)
@@ -361,7 +367,8 @@ func _build_stacks() -> void:
 				var ang := TAU * float(a % SIDES) / SIDES
 				# The same beds as the cliffs: hard ones stand out.
 				var rr := radius * (1.0 + 0.18 * _broad.get_noise_2d(cos(ang) * 60.0 + sx, sin(ang) * 60.0))
-				rr += _l_hard[li] * 0.9 + _noise.get_noise_2d(sx * 10.0 + ang * 9.0, yb) * 0.8
+				rr += _l_hard[li] * 0.5 + _noise.get_noise_2d(sx * 10.0 + ang * 9.0, yb) * 0.8
+				rr += _broad.get_noise_2d(sx * 3.0 + ang * 40.0, yb * 4.0) * radius * 0.25
 				rr += 2.5 * (1.0 - smoothstep(-4.0, 8.0, y - Line.SEA))
 				# Narrower near the top (weathered).
 				rr *= lerpf(0.72, 1.0, smoothstep(0.0, 12.0, top - y))
