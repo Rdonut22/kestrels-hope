@@ -35,7 +35,7 @@ const MIST_SHADER := preload("res://world/cliffs/waterfall_mist.gdshader")
 ## Half the width of the water at the brink, and how fast the falling
 ## curtain spreads (m/s).
 @export var half_width := 3.0
-@export var spread := 0.55
+@export var spread := 0.85
 ## Rows down the fall, and columns across it.
 @export var rows := 56
 @export var cols := 12
@@ -148,7 +148,7 @@ func _mist() -> CPUParticles3D:
 	var mist := CPUParticles3D.new()
 	mist.name = "Mist"
 	mist.position = _foot + Vector3.UP * 2.0
-	mist.amount = 36
+	mist.amount = 48
 	mist.lifetime = 7.0
 	mist.preprocess = 7.0
 	mist.local_coords = false
@@ -162,8 +162,8 @@ func _mist() -> CPUParticles3D:
 	mist.gravity = Vector3(0.6, 0.35, -0.3)
 	mist.damping_min = 0.4
 	mist.damping_max = 0.8
-	mist.scale_amount_min = 7.0
-	mist.scale_amount_max = 15.0
+	mist.scale_amount_min = 9.0
+	mist.scale_amount_max = 20.0
 	var grow := Curve.new()
 	grow.add_point(Vector2(0.0, 0.4))
 	grow.add_point(Vector2(1.0, 1.0))

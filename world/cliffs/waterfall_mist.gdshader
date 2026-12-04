@@ -7,7 +7,7 @@ render_mode unshaded, blend_mix, cull_disabled, depth_draw_never, shadows_disabl
 // world/day_night.gd.
 
 uniform vec3 mist : source_color = vec3(0.88, 0.92, 0.94);
-uniform float strength = 0.32;
+uniform float strength = 0.55;
 uniform vec3 world_tint : source_color = vec3(1.0);
 
 varying float seed;
