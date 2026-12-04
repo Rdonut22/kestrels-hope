@@ -2,10 +2,17 @@
 
 importer="texture"
 type="CompressedTexture2D"
+uid="uid://bmbtej4yeopif"
+path.s3tc="res://.godot/imported/ridge_grey_plain_color.png-2f252a4d362c0a954acd933fe1ade540.s3tc.ctex"
+metadata={
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
+}
 
 [deps]
 
 source_file="res://world/mountains/ridge_grey_plain_color.png"
+dest_files=["res://.godot/imported/ridge_grey_plain_color.png-2f252a4d362c0a954acd933fe1ade540.s3tc.ctex"]
 
 [params]
 
