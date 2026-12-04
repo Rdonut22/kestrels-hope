@@ -51,6 +51,9 @@ uniform float sea_state = 1.0;
 const float SW_LEN[4] = float[](115.0, 80.0, 57.0, 39.0);
 const float SW_AMP[4] = float[](1.5, 0.95, 0.5, 0.25);
 const float SW_ANG[4] = float[](0.1, -0.32, 0.38, -0.08);
+// Where the waterfall (world/cliffs/waterfall.gd) lands: world x, z, the
+// radius of its foam (m) and its strength (0: none).
+uniform vec4 plunge = vec4(0.0);
 // Where the painted detail gives way to the plain far sea (metres).
 uniform float detail_far = 1600.0;
 
@@ -225,6 +228,19 @@ void fragment() {
 	// Foam is thin in places: streaked with the water showing through.
 	fm *= 0.55 + 0.45 * smoothstep(0.35, 0.65, fbm(fp0 * 4.0 + fw * 2.0 - vec2(t * 0.25, 0.0)));
 	col = mix(col, foam, clamp(fm, 0.0, 1.0) * 0.8 * mix(0.3, 1.0, mid));
+
+	// The waterfall's plunge: the sea boils white where it lands, foam
+	// streaming out from it in rings and patches, carried off downwind.
+	if (plunge.w > 0.0) {
+		vec2 dp = p - plunge.xy;
+		float pr = length(dp) / plunge.z;
+		float boil = noise(dp * 0.6 + vec2(t * 1.3, -t * 0.9)) * 0.6 + noise(dp * 1.7 - vec2(t * 2.1, t * 1.4)) * 0.4;
+		float rings = noise(vec2(pr * 6.0 - t * 0.9, atan(dp.y, dp.x) * 2.0));
+		float core = 1.0 - smoothstep(0.15, 0.55, pr + (boil - 0.5) * 0.3);
+		float spread = (1.0 - smoothstep(0.4, 2.6, pr)) * smoothstep(0.45, 0.75, rings * 0.5 + froth * 0.5 + boil * 0.3);
+		float pf = max(core, spread * 0.85) * plunge.w;
+		col = mix(col, foam, clamp(pf, 0.0, 1.0) * 0.92);
+	}
 
 	// Far off, the painting settles into the open sea's plain colour.
 	vec3 body = mix(atm_lin(vec3(0.04, 0.27, 0.42)), col, mid);

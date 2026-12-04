@@ -336,7 +336,7 @@ func _water(s0: float, s1: float) -> MeshInstance3D:
 		var p: Vector2 = here[0]
 		var dir: Vector2 = here[1]
 		var side := Vector2(-dir.y, dir.x) * water_half
-		var y := Path.water(s) + water_raise
+		var y := Path.surface(s) + water_raise - Path.RAISE
 		var row: Array = []
 		for c in cols + 1:
 			var u := float(c) / cols
@@ -348,7 +348,9 @@ func _water(s0: float, s1: float) -> MeshInstance3D:
 		rows.append(row)
 		if s >= s1:
 			break
-		s = minf(s + water_step, s1)
+		# Finer over the brink, where it bends down.
+		var step := water_step if s < Path.length() - Path.BRINK_RUN - 1.0 else 0.75
+		s = minf(s + step, s1)
 	for i in rows.size() - 1:
 		for c in cols:
 			var a: Array = rows[i]

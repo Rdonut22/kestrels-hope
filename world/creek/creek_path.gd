@@ -5,7 +5,8 @@ extends RefCounted
 ## its water, falling steadily downstream. Shared by world/east_terrain.gd
 ## (which cuts its channel into the ground), tools/build_scenes.gd (which
 ## keeps trees and grass out of it) and world/creek/creek.gd (which lays the
-## creek bed and the water in it).
+## creek bed and the water in it). It ends at the cliff edge, where it goes
+## over as a waterfall (world/cliffs/waterfall.gd).
 ##
 ## Coordinates: the crash site's (x east, z south; heights above its flat
 ## ground, as in east_terrain.gd). POINTS run upstream (south) to downstream
@@ -14,11 +15,15 @@ extends RefCounted
 const POINTS := [
 	Vector2(212.0, 170.0), Vector2(226.0, 130.0), Vector2(238.0, 95.0), Vector2(232.0, 60.0),
 	Vector2(219.0, 28.0), Vector2(214.0, -5.0), Vector2(226.0, -40.0), Vector2(242.0, -75.0),
-	Vector2(240.0, -110.0), Vector2(228.0, -145.0), Vector2(232.0, -180.0), Vector2(240.0, -225.0),
+	Vector2(240.0, -110.0), Vector2(228.0, -145.0), Vector2(232.0, -180.0), Vector2(240.0, -225.0), Vector2(240.0, -232.0),
 ]
-## The water's surface at the upstream and downstream ends.
+## The water's surface at the upstream and downstream ends (at the lip of
+## the waterfall the water itself dips a little lower as it speeds up over
+## the brink: BRINK over the last BRINK_RUN metres, world/creek/creek.gd).
 const WATER_TOP := 0.8
 const WATER_END := 0.15
+const BRINK := 0.3
+const BRINK_RUN := 6.0
 ## How far below the water the bed is.
 const DEPTH := 0.5
 ## How far the water (world/creek/creek.gd) stands above water(s), so it
@@ -80,6 +85,13 @@ static func at(s: float) -> Array:
 ## The water's height `s` metres downstream.
 static func water(s: float) -> float:
 	return lerpf(WATER_TOP, WATER_END, clampf(s / length(), 0.0, 1.0))
+
+
+## The water's surface as drawn, `s` metres downstream: water() plus RAISE,
+## dipping over the brink of the waterfall.
+static func surface(s: float) -> float:
+	var k := smoothstep(length() - BRINK_RUN, length(), s)
+	return water(s) + RAISE - BRINK * k * k
 
 
 ## How far `p` (a point in the crash site's coordinates: feet, say) is under

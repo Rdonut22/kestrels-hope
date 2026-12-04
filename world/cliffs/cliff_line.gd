@@ -60,15 +60,31 @@ static func slope(x: float) -> float:
 
 
 ## The coast's own fine ground (world/cliffs/cliffs.gd) runs from STRIP_IN
-## inland of the edge to STRIP_OUT past it, on a 1 m grid: on its own, the
-## terrain's coarse 4 m mesh starts sloping down a few metres before the
-## edge. The coarse mesh sits just under it (TERRAIN_DROP, so the two don't
-## flicker), and the strip's inland edge tucks under the coarse mesh, so
-## you step up onto the strip and can't end up beneath it.
-const STRIP_IN := 7.0
-const STRIP_OUT := 4.0
+## inland of the edge to the edge itself, on a 1 m grid, ending in a short
+## skirt (STRIP_SKIRT: out, down) tucked under the rock face's lip
+## (world/cliffs/cliff_face.gd). The terrain's coarse 4 m mesh can't make a
+## sharp drop, so it drops INSET metres inland, under the strip (coarse_cut),
+## where its slope is hidden behind the rock face instead of standing out in
+## front of it. Elsewhere under the strip it sits just below it
+## (TERRAIN_DROP, so the two don't flicker), and the strip's inland edge
+## tucks under it, so you step up onto the strip and can't end up beneath it.
+const STRIP_IN := 13.0
+const STRIP_SKIRT := Vector2(0.2, 2.0)
+const STRIP_FROM := 94.0
+const STRIP_TO := 1162.0
 const TERRAIN_DROP := 0.15
 const STRIP_TUCK := 0.4
+const INSET := 6.0
+const COARSE_DROP := 0.5
+
+
+## The coarse terrain mesh's ground at (x, z) (`h`: the ground there): as
+## cut(), but dropping INSET metres inland of the edge, over COARSE_DROP.
+static func coarse_cut(x: float, z: float, h: float) -> float:
+	var p := past(x, z) + INSET
+	if p <= 0.0:
+		return h
+	return lerpf(h, SEA - 6.0, smoothstep(0.0, COARSE_DROP, p))
 
 
 ## How far the coarse terrain mesh sits below the true ground at (x, z).

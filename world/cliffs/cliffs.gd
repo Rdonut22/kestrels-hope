@@ -2,17 +2,14 @@
 class_name SeaCliffs
 extends Node3D
 
-## The sea cliffs on the west coast and the ocean below them: the
-## user's cliff rock (models/cliff_rock*.glb) stacked in tiers down the drop
-## along world/cliffs/cliff_line.gd's edge, an ocean to the horizon
-## (ocean.gdshader), and a barrier just back from the edge so you can walk
-## or ride right up to it but not over.
-##
-## Rock detail: the top tiers use the detailed rock (62k triangles) near the
-## camera, a lighter one (18k) at middle distance and the light one (2.7k)
-## far off, where the fog hides the difference; the deep tiers, always far
-## below and in fog, use the middle and light ones. The rocks are gathered
-## per STRETCH metres of coast, each drawn at once (MultiMesh).
+## The sea cliffs on the west coast and the ocean below them: the rock face
+## (world/cliffs/cliff_face.gd: layered rock with ledges, gullies, sea caves
+## and sea stacks, in the user's cliff rock texture) along
+## world/cliffs/cliff_line.gd's edge, fallen boulders (the user's cliff rock
+## models, models/cliff_rock*.glb) heaped at its foot, an ocean to the
+## horizon (ocean.gdshader), the waterfall where the creek goes over the edge
+## (world/cliffs/waterfall.gd), and a barrier just back from the edge so you
+## can walk or ride right up to it but not over.
 ##
 ## Axes: the crash site's (this node sits at its ground height, GROUND_Y).
 ## The rock model's rough face is its +Z; here it faces the sea (-Z).
@@ -24,25 +21,23 @@ extends Node3D
 
 const Line := preload("res://world/cliffs/cliff_line.gd")
 const Terrain := preload("res://world/east_terrain.gd")
-const ROCK_HI := "res://world/cliffs/models/cliff_rock_hi.glb"
 const ROCK := "res://world/cliffs/models/cliff_rock.glb"
 const ROCK_FAR := "res://world/cliffs/models/cliff_rock_far.glb"
 const OCEAN_SHADER := preload("res://world/cliffs/ocean.gdshader")
 const GROUND_MAT := "res://world/materials/ground.tres"
+const FACE := preload("res://world/cliffs/cliff_face.gd")
+const WATERFALL := preload("res://world/cliffs/waterfall.gd")
+## Where the creek goes over the edge (world/creek/creek_path.gd's end).
+const FALL_X := 240.0
 
 ## The rock model's half-size (model units): across, up, deep.
 const HALF := Vector3(0.95, 0.8, 0.66)
 
-## Each rock's size (model units to metres), and how far apart they sit.
-@export var rock_scale := 18.0
-@export var spacing := 13.0
-## How far each tier steps down and out to sea below the one above.
-@export var tier_drop := 25.0
-@export var tier_out := 6.0
-## How far the top tier's highest crags stand above the ground at the edge.
-@export var top_lift := -0.6
-## How far past the edge the top tier's face stands.
-@export var lip_out := 3.0
+## The fallen boulders at the cliffs' foot: their size (model units to
+## metres), how far apart along the coast, and how far out from the edge.
+@export var boulder_scale := Vector2(3.0, 9.0)
+@export var boulder_spacing := 9.0
+@export var boulder_out := Vector2(5.0, 16.0)
 ## Near the coast the fog thins (it ends at 90 m inland) so you can see down
 ## the cliffs and out to sea: fully by coast_fog_at metres from the edge,
 ## starting coast_fog_from metres back.
@@ -50,12 +45,11 @@ const HALF := Vector3(0.95, 0.8, 0.66)
 @export var coast_fog_begin := 50.0
 @export var coast_fog_from := 90.0
 @export var coast_fog_at := 25.0
-@export var tiers := 4
 @export var stretch := 60.0
-## Detail distances: detailed rock within near_range, middle to mid_range.
-@export var near_range := 45.0
-@export var mid_range := 420.0
-@export var far_range := 1800.0
+## Boulder detail distances: the middle rock within mid_range, the light one
+## to far_range.
+@export var mid_range := 160.0
+@export var far_range := 1500.0
 ## The barrier: how far back from the edge, and from x to x.
 @export var barrier_back := 0.8
 @export var barrier_from := 95.0
@@ -72,44 +66,47 @@ func _ready() -> void:
 	# In the editor it's only built when asked (it slows opening the scene).
 	if Engine.is_editor_hint() and not preview_in_editor:
 		return
-	var meshes := [_first_mesh(ROCK_HI), _first_mesh(ROCK), _first_mesh(ROCK_FAR)]
+	var face := Node3D.new()
+	face.name = "RockFace"
+	face.set_script(FACE)
+	add_child(face)
+	_build_boulders()
+	add_child(_ocean())
+	_build_coast_ground()
+	var fall := Node3D.new()
+	fall.name = "Waterfall"
+	fall.set_script(WATERFALL)
+	add_child(fall)
+	# The waterfall's foam on the sea where it lands.
+	_ocean_mat.set_shader_parameter("plunge", fall.call("plunge"))
+	if not Engine.is_editor_hint():
+		add_child(_barrier())
+
+
+## Boulders fallen from the cliffs, heaped along their foot at the
+## waterline: bigger and more of them below the high cliffs, none in front
+## of the waterfall's pool.
+func _build_boulders() -> void:
+	var meshes := [_first_mesh(ROCK), _first_mesh(ROCK_FAR)]
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed
 	var x := Line.X0
 	while x < Line.X1:
 		var x1 := minf(x + stretch, Line.X1)
-		var rocks: Array = []   # per tier: [Transform3D]
-		for t in tiers:
-			rocks.append([])
-		# Along the coast itself (steep stretches round the headlands get
-		# as many rocks as the rest), each tier offset from the one above,
-		# and filler rocks at odd heights between the tiers.
-		var rx := x + spacing * 0.5
+		var xfs: Array = []
+		var rx := x + rng.randf_range(0.0, boulder_spacing)
 		while rx < x1:
-			for t in tiers:
-				(rocks[t] as Array).append(_rock(rx + rng.randf_range(-3.0, 3.0) + spacing * 0.45 * (t % 2), float(t) + rng.randf_range(-0.25, 0.25), rng))
-			if rng.randf() < 0.6:
-				var ft := rng.randf_range(0.5, tiers - 1.2)
-				(rocks[clampi(roundi(ft), 0, tiers - 1)] as Array).append(_rock(rx + rng.randf_range(-6.0, 6.0), ft, rng))
+			if absf(rx - FALL_X) > 16.0:
+				for k in rng.randi_range(1, 3):
+					xfs.append(_boulder(rx + rng.randf_range(-4.0, 4.0), rng))
 			var sl := Line.slope(rx)
-			rx += spacing * rng.randf_range(0.8, 1.1) / sqrt(1.0 + sl * sl)
+			rx += boulder_spacing * rng.randf_range(0.6, 1.5) / sqrt(1.0 + sl * sl)
 		var node := Node3D.new()
-		node.name = "Coast%d" % int(x)
+		node.name = "Boulders%d" % int(x)
 		add_child(node)
-		for t in tiers:
-			var xfs: Array = rocks[t]
-			if t < 2:
-				node.add_child(_multimesh("Tier%dNear" % t, meshes[0], xfs, 0.0, near_range))
-				node.add_child(_multimesh("Tier%dMid" % t, meshes[1], xfs, near_range, mid_range))
-				node.add_child(_multimesh("Tier%dFar" % t, meshes[2], xfs, mid_range, far_range))
-			else:
-				node.add_child(_multimesh("Tier%dMid" % t, meshes[1], xfs, 0.0, mid_range))
-				node.add_child(_multimesh("Tier%dFar" % t, meshes[2], xfs, mid_range, far_range))
+		node.add_child(_multimesh("Near", meshes[0], xfs, 0.0, mid_range))
+		node.add_child(_multimesh("Far", meshes[1], xfs, mid_range, far_range))
 		x = x1
-	add_child(_ocean())
-	_build_coast_ground()
-	if not Engine.is_editor_hint():
-		add_child(_barrier())
 
 
 func _process(_delta: float) -> void:
@@ -157,25 +154,15 @@ func _coast_fog() -> void:
 	_env.fog_depth_end = lerpf(_fog.y, coast_fog_end, k)
 
 
-## One rock: tier `t` (0 at the top) at about x, its rough face out to sea
-## square to the coast there (so across a bay you see the faces).
-func _rock(x: float, t: float, rng: RandomNumberGenerator) -> Transform3D:
-	var edge := Line.edge_z(x)
-	# Out to sea, square to the coast: the coast's tangent turned a quarter.
+## One boulder near x: half sunk at the waterline, a few metres out from
+## the foot of the face, tumbled every which way.
+func _boulder(x: float, rng: RandomNumberGenerator) -> Transform3D:
 	var out := Vector2(Line.slope(x), -1.0).normalized()
-	var top := Terrain.height(x, edge + 1.5) if x >= 100.0 else 0.0
-	var s := rock_scale * rng.randf_range(0.75, 1.3)
-	var sy := s * rng.randf_range(0.9, 1.3)
-	var yaw := atan2(out.x, out.y) + rng.randf_range(-0.45, 0.45)
-	# A little lean, so the rows don't line up.
-	var lean := Basis(Vector3.RIGHT, rng.randf_range(-0.12, 0.08)) * Basis(Vector3.BACK, rng.randf_range(-0.12, 0.12))
-	var b := (Basis(Vector3.UP, yaw) * lean).scaled_local(Vector3(s, sy, s))
-	# The top tier's ragged top lifted to stand at the lip, its face lip_out
-	# metres out: the rocks bury the ground's own drop
-	# (world/cliffs/cliff_line.gd), and their tops are the lip you look over.
-	var y := top + top_lift - HALF.y * sy - t * tier_drop + rng.randf_range(-4.0, 3.0) * minf(t, 1.0)
-	var reach := lip_out + t * tier_out + rng.randf_range(0.0, 4.0) - HALF.z * s
-	var c := Vector2(x, edge) + out * reach
+	var s := rng.randf_range(boulder_scale.x, boulder_scale.y)
+	var b := Basis.from_euler(Vector3(rng.randf_range(-0.6, 0.6), rng.randf_range(0.0, TAU), rng.randf_range(-0.6, 0.6)))
+	b = b.scaled_local(Vector3(s, s * rng.randf_range(0.6, 1.0), s * rng.randf_range(0.8, 1.2)))
+	var c := Vector2(x, Line.edge_z(x)) + out * rng.randf_range(boulder_out.x, boulder_out.y)
+	var y := Line.SEA + rng.randf_range(-0.7, 0.1) * HALF.y * s
 	return Transform3D(b, Vector3(c.x, y, c.y))
 
 
@@ -303,13 +290,14 @@ func _coast_map() -> ImageTexture:
 
 
 ## The coast's own fine ground: a ribbon along the edge, from STRIP_IN
-## inland to STRIP_OUT out, on a 1 m grid (along the coast, and across it),
-## at the true ground's height (level to the edge, then plunging), in the
-## forest floor's material, with collision. In pieces of `stretch` metres.
+## inland to the edge, on a 1 m grid (along the coast, and across it), at
+## the true ground's height, ending in a short skirt tucked down under the
+## rock face's lip, in the forest floor's material, with collision. In
+## pieces of `stretch` metres.
 func _build_coast_ground() -> void:
 	var mat: Material = load(GROUND_MAT)
-	var x := barrier_from - 5.0
-	var end := barrier_to + 5.0
+	var x := Line.STRIP_FROM
+	var end := Line.STRIP_TO
 	var k := 0
 	while x < end:
 		var x1 := minf(x + stretch, end)
@@ -322,12 +310,15 @@ func _build_coast_ground() -> void:
 			var out := Vector2(Line.slope(cx), -1.0).normalized()
 			var row: Array = []
 			var o := -Line.STRIP_IN
-			while o <= Line.STRIP_OUT + 0.01:
+			while o <= 0.01:
 				var q := e + out * o
 				# (The inland edge tucked under the coarse ground.)
 				var tuck := Line.STRIP_TUCK if o < -Line.STRIP_IN + 0.5 else 0.0
 				row.append(Vector3(q.x, Terrain.height(q.x, q.y) - tuck, q.y))
 				o += 1.0
+			# The skirt, under the rock face's lip.
+			var sk := e + out * Line.STRIP_SKIRT.x
+			row.append(Vector3(sk.x, Terrain.height(e.x, e.y) - Line.STRIP_SKIRT.y, sk.y))
 			rows.append(row)
 			if cx >= x1:
 				break
