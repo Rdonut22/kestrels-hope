@@ -116,7 +116,7 @@ void fragment() {
 	// (The three sizes weighted differently from place to place, so no
 	// repeat lines up.)
 	float tw = fbm(wp.xz * 0.01 + vec2(wp.y * 0.013));
-	vec3 scan = mix(mix(t1, t3, smoothstep(0.35, 0.65, tw)), t2, 0.25 + 0.25 * tw);
+	vec3 scan = mix(mix(t1, t3, 0.35 * smoothstep(0.35, 0.65, tw)), t2, 0.2 + 0.2 * tw);
 	float lum = dot(scan, vec3(0.3, 0.55, 0.15));
 	// The scan's own moss shows through a little.
 	vec3 scan_tint = scan / max(lum, 0.02);
