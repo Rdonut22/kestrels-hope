@@ -112,15 +112,22 @@ void fragment() {
 	// colour comes from the beds).
 	vec3 t1 = tri_albedo(rock_tex, wp, w, tile);
 	vec3 t2 = tri_albedo(rock_tex, wp + vec3(31.0, 7.0, 13.0), w, tile_big);
-	vec3 scan = mix(t1, t2, 0.4);
+	vec3 t3 = tri_albedo(rock_tex, wp.zyx * vec3(1.0, 1.0, -1.0) + vec3(5.0, 3.0, 71.0), w.zyx, tile * 2.7);
+	// (The three sizes weighted differently from place to place, so no
+	// repeat lines up.)
+	float tw = fbm(wp.xz * 0.01 + vec2(wp.y * 0.013));
+	vec3 scan = mix(mix(t1, t3, smoothstep(0.35, 0.65, tw)), t2, 0.25 + 0.25 * tw);
 	float lum = dot(scan, vec3(0.3, 0.55, 0.15));
 	// The scan's own moss shows through a little.
 	vec3 scan_tint = scan / max(lum, 0.02);
 
-	// Each bed its own rock.
-	vec3 bed = mix(sandstone, slate, smoothstep(0.2, 0.35, bed_id));
-	bed = mix(bed, ironstone, smoothstep(0.55, 0.65, bed_id));
-	bed = mix(bed, limestone, smoothstep(0.82, 0.9, bed_id));
+	// Each bed its own rock, which changes gradually along the coast (a
+	// bed of sandstone here grades into slate a few hundred metres on).
+	float id = fract(bed_id + 0.8 * (fbm(vec2(wp.x * 0.0025, bed_id * 7.0)) - 0.5) + 1.0);
+	vec3 bed = mix(sandstone, slate, smoothstep(0.15, 0.3, id));
+	bed = mix(bed, ironstone, smoothstep(0.42, 0.55, id));
+	bed = mix(bed, limestone, smoothstep(0.65, 0.78, id));
+	bed = mix(bed, sandstone, smoothstep(0.88, 1.0, id));
 	// Fine layering within it, and broad blotches of weathering.
 	float lam = noise(vec2(bed_y * 3.1, (wp.x + wp.z) * 0.02));
 	float lam2 = noise(vec2(bed_y * 9.0, (wp.x + wp.z) * 0.06 + 3.0));
@@ -130,10 +137,21 @@ void fragment() {
 	vec3 col = bed * (0.25 + 1.35 * lum) * mix(vec3(1.0), scan_tint, 0.35);
 	col *= 0.92 + 0.1 * lam + 0.05 * lam2;
 	col *= 0.85 + 0.3 * blotch;
+	// Whole stretches of cliff warmer or cooler, lighter or darker (iron
+	// staining, older and newer rock falls).
+	vec2 big = vec2(wp.x * 0.004 + wp.z * 0.002, wp.y * 0.012);
+	float warm = fbm(big + 3.7);
+	float light = fbm(big * 1.7 + 11.0);
+	col *= mix(vec3(0.88, 0.93, 1.0), vec3(1.1, 0.98, 0.84), smoothstep(0.3, 0.7, warm));
+	col *= 0.78 + 0.4 * smoothstep(0.25, 0.75, light);
+	// Fresh pale scars where rock has fallen away recently.
+	float scar = smoothstep(0.72, 0.8, fbm(vec2(wp.x * 0.03, wp.y * 0.02) + 40.0)) * (1.0 - w.y);
+	col = mix(col, vec3(0.72, 0.68, 0.6) * (0.7 + 0.5 * lum), scar * 0.6);
 
 	// Rain stains running down from the ledges.
 	float streak = noise(vec2((wp.x + wp.z) * 0.35, wp.y * 0.015));
-	streak = smoothstep(0.55, 0.85, streak) * (1.0 - w.y);
+	float wet_stretch = fbm(vec2(wp.x * 0.006, 2.0));
+	streak = smoothstep(0.75 - 0.35 * wet_stretch, 0.95, streak) * (1.0 - w.y);
 	col *= 1.0 - 0.35 * streak;
 
 	// Lichen on the faces, above the splash.

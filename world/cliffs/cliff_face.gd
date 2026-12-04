@@ -69,6 +69,7 @@ var _l_block := PackedFloat32Array()
 var _lut := PackedInt32Array()
 var _gullies: Array = []  # [x, half-width, depth, lean]
 var _caves: Array = []    # [x, half-width, height, depth]
+var _faults: Array = []   # [x, throw (m)]
 var _noise: FastNoiseLite
 var _broad: FastNoiseLite
 var _mat: ShaderMaterial
@@ -188,6 +189,11 @@ func _plan() -> void:
 		# Small joints between the big ones, notching the lip.
 		if rng.randf() < 0.7:
 			_gullies.append([x + rng.randf_range(5.0, 12.0), rng.randf_range(0.6, 1.4), rng.randf_range(0.8, 2.2), 0.0])
+	# Faults: the beds on one side dropped or raised against the other,
+	# most of them along a gully (where the rock broke).
+	for g in _gullies:
+		if float(g[1]) > 1.4 and rng.randf() < 0.3:
+			_faults.append([float(g[0]), rng.randf_range(2.0, 12.0) * (1.0 if rng.randf() < 0.5 else -1.0)])
 	for cx in [70.0, 455.0, 760.0]:
 		_caves.append([cx + rng.randf_range(-20.0, 20.0), rng.randf_range(5.0, 9.0), rng.randf_range(7.0, 13.0), rng.randf_range(5.0, 9.0)])
 
@@ -198,9 +204,23 @@ func _layer_i(yb: float) -> int:
 	return _lut[k]
 
 
-## The beds dip gently along the coast, and wander a little.
+## The beds aren't level: they're folded into long, gentle waves along the
+## coast (a couple of hundred metres from crest to crest, rising and falling
+## up to a dozen metres), tilt, wander, and step at the faults.
 func _dip(x: float) -> float:
-	return 0.006 * (x - 400.0) + 3.0 * _broad.get_noise_1d(x * 0.5 + 900.0)
+	var y := 0.006 * (x - 400.0) + 3.0 * _broad.get_noise_1d(x * 0.5 + 900.0)
+	y += 13.0 * _broad.get_noise_1d(x * 0.35 + 300.0)
+	for f in _faults:
+		y += float(f[1]) * smoothstep(-1.5, 1.5, x - float(f[0]))
+	return y
+
+
+## How the cliffs' character changes along the coast: (how strongly the
+## beds stand out 0..1, how far the face slopes out towards its foot 0..1).
+func _character(x: float) -> Vector2:
+	var a := clampf(_broad.get_noise_1d(x * 0.45 + 50.0) * 0.9 + 0.5, 0.0, 1.0)
+	var b := clampf(_broad.get_noise_1d(x * 0.3 + 700.0) * 1.1 + 0.3, 0.0, 1.0)
+	return Vector2(a, b)
 
 
 static func _hash(a: float, b: float) -> float:
@@ -219,7 +239,10 @@ func _raw(x: float, y: float, yb: float, d: float, gl: Array) -> float:
 	# The bed: hard ones stand out, soft ones are worn back, each drifting
 	# along the coast; hard ones broken into blocks.
 	var drift := 0.55 + 0.9 * (_broad.get_noise_2d(x, float(i) * 37.0) * 0.5 + 0.5)
-	var f := BASE + hard * 2.2 * drift + 0.03 * d
+	var ch := _character(x)
+	# Some stretches stand in bold steps, others are smoother; some lean
+	# back into a steep slope rather than a sheer wall.
+	var f := BASE + hard * lerpf(0.9, 3.4, ch.x) * drift + lerpf(0.03, 0.14, ch.y) * d
 	if hard > 0.0:
 		f += (_hash(float(i), floor((x + float(i) * 13.7) / _l_block[i])) - 0.5) * 1.1 * hard
 	# Buttresses, and rough rock.
