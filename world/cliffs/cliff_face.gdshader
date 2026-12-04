@@ -153,8 +153,9 @@ void fragment() {
 	col = mix(col, weed * (0.8 + 0.4 * lum), splash * smoothstep(0.35, 0.6, fbm(wp.xz * 0.3 + wp.y * 0.5)));
 
 	// The waterfall's wet rock: dark and glossy, with green slime.
+	wet = smoothstep(0.0, 0.5, wet);
 	float slime = wet * smoothstep(0.4, 0.7, fbm(vec2(wp.x * 0.5, wp.y * 0.2)));
-	col *= 1.0 - 0.5 * wet;
+	col *= 1.0 - 0.62 * wet;
 	col = mix(col, vec3(0.08, 0.13, 0.06), slime * 0.6);
 
 	// Far off the fine detail would only shimmer.
