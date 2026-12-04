@@ -30,9 +30,9 @@ uniform float normal_strength = 1.2;
 uniform float sea_y = -85.0;
 uniform float fall_x = 240.0;
 // The beds' colours.
-uniform vec3 sandstone : source_color = vec3(0.6, 0.55, 0.47);
+uniform vec3 sandstone : source_color = vec3(0.66, 0.56, 0.43);
 uniform vec3 slate : source_color = vec3(0.47, 0.47, 0.46);
-uniform vec3 ironstone : source_color = vec3(0.56, 0.47, 0.4);
+uniform vec3 ironstone : source_color = vec3(0.6, 0.44, 0.33);
 uniform vec3 limestone : source_color = vec3(0.66, 0.64, 0.6);
 uniform vec3 grass : source_color = vec3(0.34, 0.47, 0.17);
 uniform vec3 moss : source_color = vec3(0.26, 0.36, 0.12);
@@ -133,7 +133,7 @@ void fragment() {
 	float lam2 = noise(vec2(bed_y * 9.0, (wp.x + wp.z) * 0.06 + 3.0));
 	float blotch = fbm((wp.xz + vec2(wp.y * 0.7)) * 0.05);
 	// (The beds' colours only lean the rock one way or another.)
-	bed = mix(vec3(0.53, 0.51, 0.48), bed, 0.6 + 0.3 * blotch_seed(bed_id));
+	bed = mix(vec3(0.53, 0.51, 0.48), bed, 0.55 + 0.45 * blotch_seed(bed_id));
 	vec3 col = bed * (0.25 + 1.35 * lum) * mix(vec3(1.0), scan_tint, 0.35);
 	col *= 0.92 + 0.1 * lam + 0.05 * lam2;
 	col *= 0.85 + 0.3 * blotch;
@@ -142,8 +142,10 @@ void fragment() {
 	vec2 big = vec2(wp.x * 0.004 + wp.z * 0.002, wp.y * 0.012);
 	float warm = fbm(big + 3.7);
 	float light = fbm(big * 1.7 + 11.0);
-	col *= mix(vec3(0.88, 0.93, 1.0), vec3(1.1, 0.98, 0.84), smoothstep(0.3, 0.7, warm));
-	col *= 0.78 + 0.4 * smoothstep(0.25, 0.75, light);
+	col *= mix(vec3(0.82, 0.9, 1.0), vec3(1.18, 0.98, 0.78), smoothstep(0.3, 0.7, warm));
+	// Dark, iron-stained stretches.
+	col = mix(col, col * vec3(0.72, 0.52, 0.38), smoothstep(0.6, 0.75, fbm(big * 2.3 + 23.0)) * 0.7);
+	col *= 0.68 + 0.6 * smoothstep(0.25, 0.75, light);
 	// Fresh pale scars where rock has fallen away recently.
 	float scar = smoothstep(0.72, 0.8, fbm(vec2(wp.x * 0.03, wp.y * 0.02) + 40.0)) * (1.0 - w.y);
 	col = mix(col, vec3(0.72, 0.68, 0.6) * (0.7 + 0.5 * lum), scar * 0.6);
