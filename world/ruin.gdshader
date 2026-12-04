@@ -48,6 +48,9 @@ void fragment() {
 
 void light() {
 	float d = clamp(dot(NORMAL, LIGHT), 0.0, 1.0) * ATTENUATION;
-	d = d > 0.4 ? 1.0 : (d > 0.1 ? 0.6 : 0.3);
+	// Stepped toon light, but each step a soft ramp: as the sun moves, faces
+	// and shadow edges ease from one band to the next instead of snapping
+	// (a hard step made the light visibly tick as the day went by).
+	d = 0.3 + 0.3 * smoothstep(0.1 - 0.06, 0.1 + 0.06, d) + 0.4 * smoothstep(0.4 - 0.08, 0.4 + 0.08, d);
 	DIFFUSE_LIGHT += d * LIGHT_COLOR / PI * (1.0 - haze_amount * 0.6);
 }

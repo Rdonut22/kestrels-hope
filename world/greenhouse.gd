@@ -481,7 +481,7 @@ func _build_shafts() -> void:
 		dust.visibility_range_end = 120.0
 		_interior.add_child(dust)
 		_shafts.append([mi, dust, p, nrm, size])
-	_update_shafts.call_deferred()
+	_update_shafts.call_deferred(1.0)
 
 
 ## Sunlight bouncing round inside off the pale stone and the leaves: a warm
@@ -502,7 +502,7 @@ func _sun_dir() -> Vector3:
 	return (_interior.global_basis.inverse() * w).normalized()
 
 
-func _update_shafts() -> void:
+func _update_shafts(delta := 1.0) -> void:
 	if _shafts.is_empty() or not is_inside_tree():
 		return
 	var sun := _sun_dir()
@@ -535,6 +535,13 @@ func _update_shafts() -> void:
 		var hit := space.intersect_ray(q)
 		if hit:
 			length = maxf(2.0, (to_world.affine_inverse() * (hit["position"] as Vector3)).distance_to(start))
+		# Eased, so a shaft lengthens or shortens smoothly when what it
+		# lands on changes.
+		if s.size() > 5:
+			length = lerpf(float(s[5]), length, clampf(delta * 2.0, 0.0, 1.0))
+			s[5] = length
+		else:
+			s.append(length)
 		var mid := start + down * length * 0.5
 		var y := down
 		var x := y.cross(Vector3.FORWARD if absf(y.z) < 0.9 else Vector3.RIGHT).normalized()
@@ -547,10 +554,15 @@ func _update_shafts() -> void:
 
 
 func _process(delta: float) -> void:
+	# Every frame while you're near, so the shafts glide with the sun
+	# (re-aimed once a second they visibly ticked round); now and then from
+	# far off, where you can't see them.
 	_t += delta
-	if _t > 1.0:
+	var cam := get_viewport().get_camera_3d()
+	var near := cam != null and cam.global_position.distance_to(global_position) < 150.0
+	if near or _t > 1.0:
 		_t = 0.0
-		_update_shafts()
+		_update_shafts(delta if near else 1.0)
 
 
 # ------------------------------------------------------------------ butterflies
