@@ -99,7 +99,15 @@ func _material(veil: float) -> ShaderMaterial:
 	m.set_shader_parameter("fall_time", _fall_time)
 	m.set_shader_parameter("veil", veil)
 	m.render_priority = 1 if veil > 0.5 else 0
+	_tint(m)
 	return m
+
+
+## Darkened with the day-night cycle like the rest of the world.
+func _tint(m: ShaderMaterial) -> void:
+	var clock := get_tree().get_first_node_in_group("day_night") if is_inside_tree() else null
+	if clock and "_tinted" in clock:
+		clock._tinted.append(m)
 
 
 ## The falling sheet: rows by time of flight (closer together near the
@@ -174,6 +182,7 @@ func _mist() -> CPUParticles3D:
 	m.shader = MIST_SHADER
 	mist.mesh = quad
 	mist.material_override = m
+	_tint(m)
 	mist.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	# Its node stands still, so draw it whatever its bounds say.
 	mist.visibility_aabb = AABB(Vector3(-40, -10, -40), Vector3(80, 60, 80))

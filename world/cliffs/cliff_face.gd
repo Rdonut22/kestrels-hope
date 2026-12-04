@@ -85,6 +85,7 @@ func _ready() -> void:
 	_mat.set_shader_parameter("rock_nrm", load(ROCK_NRM))
 	_mat.set_shader_parameter("sea_y", global_position.y + Line.SEA)
 	_mat.set_shader_parameter("fall_x", fall_x)
+	_tint(_mat)
 	# The shared lookups build themselves on first use: do that here, not
 	# on several threads at once.
 	Line.edge_z(fall_x)
@@ -135,6 +136,13 @@ func _build_job(i: int) -> void:
 	_lock.lock()
 	_results[i] = arrays
 	_lock.unlock()
+
+
+## Darkened with the day-night cycle like the rest of the world.
+func _tint(m: ShaderMaterial) -> void:
+	var clock := get_tree().get_first_node_in_group("day_night") if is_inside_tree() else null
+	if clock and "_tinted" in clock:
+		clock._tinted.append(m)
 
 
 ## The geology: the beds, the joints and the caves (all from the seed, so
