@@ -79,6 +79,17 @@ var _model_mat: ShaderMaterial
 var _iron: StandardMaterial3D
 var _shafts: Array = []   # [MeshInstance3D, CPUParticles3D, gap point, outward normal, size]
 var _shaft_mat: ShaderMaterial
+## Materials that change between day and night (_update_shafts): the shafts'
+## dust, the pollen and the undergrowth.
+var _dust_mat: StandardMaterial3D
+var _pollen_mat: StandardMaterial3D
+var _shrub_mat: StandardMaterial3D
+## Towards the moon (the scene's Moon light, tools/build_scenes.gd), in the
+## world.
+const MOON_TOWARDS := Vector3(-0.8, 0.5, 0.35)
+const MOON_COLOUR := Color(0.55, 0.66, 1.0)
+const SHRUB_DAY := Color(0.78, 1.0, 0.72)
+const SHRUB_NIGHT := Color(0.42, 0.52, 0.5)
 var _clock: Node
 var _t := 0.0
 
@@ -522,6 +533,7 @@ func _build_shafts() -> void:
 	dust_mat.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
 	dust_mat.albedo_color = Color(1.0, 0.9, 0.7, 0.85)
 	dust_mesh.material = dust_mat
+	_dust_mat = dust_mat
 	for i in mini(shaft_count, gaps.size()):
 		var g: Dictionary = gaps[i]
 		var p := Vector3(g["p"][0], g["p"][1], g["p"][2])
@@ -582,7 +594,27 @@ func _update_shafts(delta := 1.0) -> void:
 		return
 	var sun := _sun_dir()
 	var day := smoothstep(0.05, 0.3, sun.y)
-	_shaft_mat.set_shader_parameter("strength", shaft_strength * day)
+	var sky := smoothstep(-0.12, 0.2, sun.y)
+	# After sunset the moon (fixed in the sky) shines in instead: fainter,
+	# blue, through whichever gaps face it.
+	var moonlit := 1.0 - smoothstep(-0.15, 0.02, sun.y)
+	if day <= 0.0 and moonlit > 0.0:
+		sun = (_interior.global_basis.inverse() * MOON_TOWARDS).normalized()
+	var beam := maxf(day, moonlit)
+	var col := Color(1.0, 0.9, 0.7).lerp(MOON_COLOUR, moonlit)
+	_shaft_mat.set_shader_parameter("strength", shaft_strength * lerpf(1.0, 0.55, moonlit) * beam)
+	_shaft_mat.set_shader_parameter("color", Vector3(col.r, col.g, col.b))
+	if _dust_mat:
+		_dust_mat.albedo_color = Color(col.r, col.g, col.b, lerpf(0.85, 0.45, moonlit))
+	# Pollen glints in the daylight; at night only a little, in the moonlight.
+	if _pollen_mat:
+		var pc := Color(0.7, 0.8, 1.0).lerp(Color(1.0, 0.93, 0.72), sky)
+		_pollen_mat.albedo_color = Color(pc.r, pc.g, pc.b, lerpf(0.18, 0.6, sky))
+	# The undergrowth's leaves glow green with light through them by day,
+	# not under the moon.
+	if _shrub_mat:
+		_shrub_mat.albedo_color = SHRUB_NIGHT.lerp(SHRUB_DAY, sky)
+		_shrub_mat.backlight = Color(0.45, 0.6, 0.2) * sky
 	var glow := GLOW_COLOUR * (glow_strength * day)
 	_model_mat.set_shader_parameter("fill", Vector3(glow.r, glow.g, glow.b))
 	_stone.set_shader_parameter("fill", Vector3(glow.r, glow.g, glow.b))
@@ -596,7 +628,7 @@ func _update_shafts(delta := 1.0) -> void:
 		var nrm: Vector3 = s[3]
 		var size: float = s[4]
 		var facing := clampf((nrm.dot(sun) - 0.05) / 0.3, 0.0, 1.0)
-		var on := day * facing > 0.02
+		var on := beam * facing > 0.02
 		mi.visible = on
 		dust.emitting = on
 		dust.visible = on
@@ -719,6 +751,7 @@ func _build_pollen() -> void:
 	m.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
 	m.albedo_color = Color(1.0, 0.93, 0.72, 0.6)
 	q.material = m
+	_pollen_mat = m
 	var p := CPUParticles3D.new()
 	p.name = "Pollen"
 	p.mesh = q
@@ -795,6 +828,7 @@ func _build_undergrowth() -> void:
 	var mat := (load("res://world/shrubs/shrub_material.tres") as StandardMaterial3D).duplicate() as StandardMaterial3D
 	mat.albedo_color = Color(0.78, 1.0, 0.72)
 	mat.backlight = Color(0.45, 0.6, 0.2)
+	_shrub_mat = mat
 	for k in lists:
 		var list: Array = lists[k]
 		if list.is_empty():
