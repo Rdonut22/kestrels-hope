@@ -209,6 +209,24 @@ void fragment() {
 		r = mix(r, 1.0, cover);
 	}
 
+	// ---- Bank paint (world/creek/creek.gd's own ground only: its vertex
+	// colours have alpha 0; r = mud, g = moss, b = wet) ----
+	if (COLOR.a < 0.5) {
+		float edge = noise(p * 0.8 + 31.0) * 0.6 + noise(p * 2.7 + 5.0) * 0.4;
+		float mud = smoothstep(0.35, 0.6, COLOR.r + (edge - 0.5) * 0.7);
+		vec3 mud_col = mix(vec3(0.2, 0.15, 0.1), vec3(0.33, 0.25, 0.16), smoothstep(0.2, 0.8, h)) * (0.85 + 0.3 * noise(p * 3.1));
+		col = mix(col, mud_col, mud);
+		float moss = smoothstep(0.35, 0.6, COLOR.g + (edge - 0.5) * 0.7);
+		vec3 moss_col = mix(vec3(0.13, 0.24, 0.06), vec3(0.3, 0.42, 0.11), noise(p * 1.7 + 2.0)) * (0.75 + 0.45 * h);
+		col = mix(col, moss_col, moss);
+		wn = normalize(mix(wn, N, moss * 0.5));
+		// Wet at the water's edge and in the mud: darker, glistening.
+		float wet = max(COLOR.b, mud * 0.8);
+		col *= 1.0 - 0.35 * wet;
+		r = mix(r, 0.0, wet * 0.8);
+		spec = mix(spec, 0.55, wet);
+	}
+
 	ALBEDO = col * tint * world_tint;
 	ROUGHNESS = mix(0.75, 1.0, r);
 	METALLIC = 0.0;

@@ -55,7 +55,11 @@ func _ready() -> void:
 	var p: Vector2 = end[0]
 	var dir: Vector2 = end[1]
 	_lip = Vector3(p.x, Path.surface(length), p.y)
-	_out = Vector3(dir.x, 0.0, dir.y).normalized()
+	# Thrown out square to the brink (the creek's last bend only tilts it a
+	# little).
+	var square := Vector2(Line.slope(p.x), -1.0).normalized()
+	var o := square.lerp(dir.normalized(), 0.2)
+	_out = Vector3(o.x, 0.0, o.y).normalized()
 	_side = Vector3(-_out.z, 0.0, _out.x)
 	var drop := _lip.y - Line.SEA
 	_fall_time = _time_to_fall(drop)

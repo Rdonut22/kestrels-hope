@@ -14,6 +14,13 @@ extends Node3D
 ## dropped out of sight underneath (world/east_terrain.gd mesh_height). The
 ## strip leaves a gap down the middle where the bed lies.
 ##
+## Along its banks, in patches that come and go independently on each side
+## (_zone()): wet mud by the water, moss, plants (the shrubs, near and far
+## versions) and rocks (low-poly stones made here, in the cliffs' rock
+## material, mossy on top). The mud and moss are painted on the creek's
+## ground through its vertex colours (world/forest_floor.gdshader's bank
+## paint: r = mud, g = moss, b = wet, alpha 0).
+##
 ## Each copy of the bed is nudged, turned a little, resized and sometimes
 ## flipped end for end so the repeats don't show. They're gathered into
 ## stretches of about STRETCH metres, each drawn at once (a MultiMesh): the
@@ -36,6 +43,9 @@ const WATER_COLS := 8
 const Terrain := preload("res://world/east_terrain.gd")
 const Cliff := preload("res://world/cliffs/cliff_line.gd")
 const GROUND_MAT := "res://world/materials/ground.tres"
+const SHRUBS := ["res://world/shrubs/shrub_small.glb", "res://world/shrubs/shrub_medium.glb"]
+const SHRUBS_FAR := ["res://world/shrubs/shrub_small_far.glb", "res://world/shrubs/shrub_medium_far.glb"]
+const ROCK_SHADER := preload("res://world/cliffs/cliff_face.gdshader")
 
 ## The bed model's size (model units): across, along, and the height of its
 ## channel floor above its middle.
@@ -69,6 +79,15 @@ const MODEL_RIM := 0.15
 @export var seed := 4021
 
 var _built := false
+## The banks' patches, the stone meshes and their material.
+var _zones: FastNoiseLite
+var _stones: Array[Mesh] = []
+var _stone_mat: ShaderMaterial
+var _shrubs: Array[Mesh] = []
+var _shrubs_far: Array[Mesh] = []
+## Within this distance the bank plants and stones are drawn (the plants'
+## light versions out to far_range).
+@export var dress_range := 90.0
 ## One material for all the water, told the sky's colours each frame.
 var _water_mat: ShaderMaterial
 ## Rings spreading from Gana's legs while he wades: each [x, z, age (s),
@@ -145,6 +164,7 @@ func _build() -> void:
 	_built = true
 	var near := _first_mesh(BED)
 	var far := _first_mesh(BED_FAR)
+	_prepare_dressing()
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed
 	var length := Path.length()
@@ -173,6 +193,7 @@ func _build() -> void:
 		stretch_node.add_child(_ground(s0, s1, length))
 		if with_water:
 			stretch_node.add_child(_water(s0, s1))
+		_dress(stretch_node, s0, s1, centre, rng)
 		s0 = s1
 		k += 1
 
@@ -246,6 +267,7 @@ func _ground(s0: float, s1: float, total: float) -> Node3D:
 					count += 1
 					var x: float = k.x * g
 					var z: float = k.y * g
+					st.set_color(_paint(x, z))
 					st.add_vertex(Vector3(x, _strip_height(x, z), z))
 				ids.append(index[k])
 			# Facing up: clockwise seen from above.
@@ -267,6 +289,144 @@ func _ground(s0: float, s1: float, total: float) -> Node3D:
 	cs.shape = mesh.create_trimesh_shape()
 	body.add_child(cs)
 	return body
+
+
+## How the banks are dressed `s` metres downstream on `side`: (mud, moss,
+## plants, rocks), each 0..1, in patches tens of metres long.
+func _zone(s: float, side: float) -> Vector4:
+	var o := side * 400.0
+	return Vector4(
+		smoothstep(0.05, 0.35, _zones.get_noise_2d(s + o, 0.0)),
+		smoothstep(0.0, 0.3, _zones.get_noise_2d(s + o, 90.0)),
+		smoothstep(-0.05, 0.25, _zones.get_noise_2d(s + o, 180.0)),
+		smoothstep(0.05, 0.35, _zones.get_noise_2d(s + o, 270.0)))
+
+
+## The bank paint for the creek's ground at (x, z): mud from the water's
+## edge up the bank in muddy stretches, moss on the bank in mossy ones, wet
+## ground at the water's edge.
+func _paint(x: float, z: float) -> Color:
+	var n := Path.nearest(x, z)
+	var d: float = n[0]
+	var zn := _zone(n[1], n[3])
+	var bank := Path.bank_out(n[1], n[3])
+	var mud := zn.x * (1.0 - smoothstep(3.0, 3.5 + 0.5 * bank, d))
+	var moss := zn.y * smoothstep(2.6, 3.4, d) * (1.0 - smoothstep(bank, bank + 2.0, d))
+	var wet := 1.0 - smoothstep(2.4, 3.6, d)
+	return Color(mud, moss, wet, 0.0)
+
+
+func _prepare_dressing() -> void:
+	_zones = FastNoiseLite.new()
+	_zones.seed = seed + 5
+	_zones.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
+	_zones.frequency = 0.035
+	for k in 3:
+		_stones.append(_stone(seed + k))
+	_stone_mat = ShaderMaterial.new()
+	_stone_mat.shader = ROCK_SHADER
+	_stone_mat.set_shader_parameter("rock_tex", load("res://world/cliffs/textures/cliff_rock_tile.png"))
+	_stone_mat.set_shader_parameter("rock_nrm", load("res://world/cliffs/textures/cliff_rock_tile_normal.png"))
+	_stone_mat.set_shader_parameter("floor_tex", load("res://world/textures/forest_floor/color.jpg"))
+	_stone_mat.set_shader_parameter("tile", 2.5)
+	_stone_mat.set_shader_parameter("tile_big", 7.0)
+	_stone_mat.set_shader_parameter("sea_y", -1000.0)
+	for p in SHRUBS:
+		_shrubs.append(_first_mesh(p))
+	for p in SHRUBS_FAR:
+		_shrubs_far.append(_first_mesh(p))
+	if not Engine.is_editor_hint():
+		var clock := get_tree().get_first_node_in_group("day_night")
+		if clock and "_tinted" in clock:
+			clock._tinted.append(_stone_mat)
+
+
+## A stone about 1 m across (to be scaled): a lumpy, flattened ball of
+## about 80 faces, its colours set for the rock shader (a pale bed, dry, not
+## the cliffs' lip).
+func _stone(sd: int) -> Mesh:
+	var noise := FastNoiseLite.new()
+	noise.seed = sd
+	noise.frequency = 1.6
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	const RINGS := 6
+	const SEGS := 9
+	for r in RINGS + 1:
+		var v := float(r) / RINGS
+		var lat := PI * (v - 0.5)
+		for a in SEGS + 1:
+			var lon := TAU * float(a % SEGS) / SEGS
+			var dir := Vector3(cos(lat) * cos(lon), sin(lat), cos(lat) * sin(lon))
+			var rr := 0.5 * (1.0 + 0.35 * noise.get_noise_3dv(dir))
+			var q := dir * rr * Vector3(1.0, 0.6, 0.85)
+			# A flatter underside, sitting in the ground.
+			q.y = maxf(q.y, -0.12)
+			st.set_color(Color(0.62 + 0.1 * float(sd % 3), 0.0, 0.5, 1.0))
+			st.set_uv(Vector2(0.0, q.y * 5.0))
+			st.add_vertex(q)
+	for r in RINGS:
+		for a in SEGS:
+			var i := r * (SEGS + 1) + a
+			var j := i + SEGS + 1
+			# Outward (clockwise seen from outside).
+			for t in [i, i + 1, j, j, i + 1, j + 1]:
+				st.add_index(t)
+	st.generate_normals()
+	return st.commit()
+
+
+## The banks from `s0` to `s1` metres downstream: stones and plants where
+## _zone() says, on both sides.
+func _dress(node: Node3D, s0: float, s1: float, centre: Vector2, rng: RandomNumberGenerator) -> void:
+	var stones: Array = [[], [], []]
+	var plants: Array = [[], []]
+	var s := s0
+	while s < s1:
+		for side: float in [-1.0, 1.0]:
+			var zn := _zone(s, side)
+			var here: Array = Path.at(s)
+			var p: Vector2 = here[0]
+			var dir: Vector2 = here[1]
+			var across := Vector2(-dir.y, dir.x) * side
+			var bank := Path.bank_out(s, side)
+			if Cliff.past(p.x, p.y) > -3.0:
+				continue
+			# Stones: in rocky stretches clusters of them down to the
+			# water's edge (some in it); a few anywhere.
+			if rng.randf() < 0.08 + 0.6 * zn.w:
+				for k in rng.randi_range(1, 2 + int(3.0 * zn.w)):
+					var d := rng.randf_range(2.2, bank + 1.0)
+					var q := p + across * d + dir * rng.randf_range(-1.0, 1.0)
+					var size := rng.randf_range(0.25, 0.7) * (1.0 + 0.9 * zn.w * rng.randf())
+					var b := Basis.from_euler(Vector3(rng.randf_range(-0.3, 0.3), rng.randf_range(0.0, TAU), rng.randf_range(-0.3, 0.3)))
+					b = b.scaled_local(Vector3.ONE * size * rng.randf_range(0.8, 1.6))
+					var y := Terrain.height(q.x, q.y) - size * 0.15
+					(stones[rng.randi() % 3] as Array).append(Transform3D(b, Vector3(q.x, y, q.y)))
+			# Plants: up the banks, in the leafy stretches (none in the mud).
+			for k in (2 if rng.randf() < 0.9 * zn.z * (1.0 - 0.7 * zn.x) else 0):
+				var d := rng.randf_range(3.6, bank + 2.5)
+				var q := p + across * d + dir * rng.randf_range(-1.0, 1.0)
+				var size := rng.randf_range(0.7, 1.4)
+				var b := Basis(Vector3.UP, rng.randf_range(0.0, TAU)).scaled_local(Vector3.ONE * size)
+				(plants[rng.randi() % 2] as Array).append(Transform3D(b, Vector3(q.x, Terrain.height(q.x, q.y) - 0.05, q.y)))
+		s += 1.5
+	for k in 3:
+		var xfs: Array[Transform3D] = []
+		xfs.assign(stones[k])
+		if not xfs.is_empty():
+			var mm := _multimesh("Stones%d" % k, _stones[k], xfs, centre, 0.0, dress_range)
+			mm.material_override = _stone_mat
+			node.add_child(mm)
+	for k in 2:
+		var xfs: Array[Transform3D] = []
+		xfs.assign(plants[k])
+		if xfs.is_empty():
+			continue
+		if _shrubs[k]:
+			node.add_child(_multimesh("Plants%d" % k, _shrubs[k], xfs, centre, 0.0, dress_range))
+		if _shrubs_far[k]:
+			node.add_child(_multimesh("PlantsFar%d" % k, _shrubs_far[k], xfs, centre, dress_range, far_range * 0.5))
 
 
 ## The strip's height: the ground, dipping under the laid bed (within
