@@ -141,8 +141,10 @@ func _update(delta: float) -> void:
 	if _sun == null or not is_instance_valid(_sun):
 		_sun = _find_sun(get_tree().current_scene if get_tree() else null)
 	if _sun:
+		# Mist stays near white in daylight: only a hint of the sun's colour,
+		# but it dims and cools with the light towards night.
 		var e := clampf(_sun.light_energy, 0.0, 1.4)
-		var c := _sun.light_color * (0.35 + 0.6 * e)
+		var c := Color.WHITE.lerp(_sun.light_color, 0.25) * (0.3 + 0.62 * minf(e, 1.1))
 		_mat.set_shader_parameter("tint", Vector3(c.r, c.g, c.b))
 	var cam := get_viewport().get_camera_3d() if is_inside_tree() else null
 	var eye := cam.global_position if cam else Vector3(0.0, 40.0, 0.0)

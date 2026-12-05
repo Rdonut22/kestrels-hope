@@ -1,5 +1,5 @@
 shader_type spatial;
-render_mode unshaded, blend_mix, depth_draw_never, cull_disabled, shadows_disabled, fog_disabled;
+render_mode unshaded, blend_mix, depth_draw_never, cull_disabled, shadows_disabled;
 
 // One puff of the Gusts' drifting fog (world/gusts/gusts_fog.gd): a soft,
 // painted-looking cloud on a camera-facing quad that stays upright, with a
