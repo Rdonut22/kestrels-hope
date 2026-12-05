@@ -379,6 +379,7 @@ func _attach_site() -> void:
 	if ground:
 		var plane := (ground.mesh as PlaneMesh).duplicate() as PlaneMesh
 		plane.size = Vector2(240, 240)
+		plane.center_offset = Vector3(-102, 0, 0)
 		ground.mesh = plane
 	_trail = _site.get_node_or_null("CrashTrail")
 	if _trail:

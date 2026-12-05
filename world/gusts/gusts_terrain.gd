@@ -11,15 +11,26 @@ extends RefCounted
 ## towards +z of the crash site and the coast is towards -x.
 ##
 ## Shape: the ground climbs from the crash site's flat ground at the west
-## edge (z = Z0) up into broad swells to the east and north-east (about
-## 50 m), in long ridges and valleys that run down towards the sea, then
-## rolls down to a brow above the cliffs (edge_x), 30 to 60 m above the sea.
+## edge (z = HILLS_Z0) up into broad swells to the east and north-east
+## (about 50 m), in long ridges and valleys that run down towards the sea,
+## then rolls down to a brow above the cliffs (edge_x), 30 to 60 m above
+## the sea.
+##
+## West of the hills the same coast carries on under the crash site: a
+## flat strip at the crash site's ground height, from its south edge
+## (x = -100) down to the cliffs, as far west as the west coast's cliffs
+## (world/cliffs/cliff_line.gd, about z = -240), where the coast turns
+## to meet them. The Spire ruin stands on it.
 
-## The area: x from X0 (out past the coast) to X1, z from Z0 to Z1.
+## The area: x from X0 (out past the coast) to north_x(z), z from Z0 to Z1.
 const X0 := -300.0
 const X1 := 96.0
-const Z0 := 96.0
+const Z0 := -230.0
 const Z1 := 470.0
+## Where the hills begin (the crash site's east edge).
+const HILLS_Z0 := 96.0
+## The flat strip's north edge (the crash site's south edge).
+const STRIP_X1 := -100.0
 ## The sea, below the crash site's flat ground (as cliff_line.gd's SEA).
 const SEA := -85.0
 ## Across the west edge (Z0 to Z0 + EDGE_BLEND) and the north edge (X1 -
@@ -64,7 +75,15 @@ static func _setup() -> void:
 ## with small coves between (land is where x > edge_x).
 static func edge_x(z: float) -> float:
 	_setup()
-	return -205.0 + _wobble.get_noise_1d(z) * 32.0 + _coves.get_noise_1d(z) * 9.0
+	var e := -205.0 + _wobble.get_noise_1d(z) * 32.0 + _coves.get_noise_1d(z) * 9.0
+	# At the west end, swing out to meet the west coast's corner.
+	return lerpf(e, -255.0, smoothstep(-150.0, Z0, z))
+
+
+## The land's north edge at z: the hills run to X1, the strip under the
+## crash site to STRIP_X1.
+static func north_x(z: float) -> float:
+	return X1 if z >= HILLS_Z0 else STRIP_X1
 
 
 ## Ground height at (x, z). Past the edge the ground drops away steeply
@@ -85,7 +104,7 @@ static func lip(z: float) -> float:
 
 ## True on walkable land (inside the area, short of the edge by `margin`).
 static func on_land(x: float, z: float, margin := 0.0) -> bool:
-	return x > edge_x(z) + margin and x < X1 and z > Z0 and z < Z1
+	return x > edge_x(z) + margin and x < north_x(z) and z > Z0 and z < Z1
 
 
 ## The downhill direction at (x, z) (unit, in xz), for the fog.
@@ -99,7 +118,7 @@ static func downhill(x: float, z: float) -> Vector2:
 
 static func _hills(x: float, z: float) -> float:
 	# The broad climb: east, away from the crash site, and north.
-	var east := smoothstep(Z0, Z1 - 60.0, z)
+	var east := smoothstep(HILLS_Z0, Z1 - 60.0, z)
 	var north := smoothstep(-220.0, X1, x)
 	var climb := 30.0 * pow(east, 0.8) + 10.0 * north
 	# Swells, stretched north-south so their ridges and valleys run down
@@ -115,7 +134,7 @@ static func _hills(x: float, z: float) -> float:
 	# A rounded brow right at the edge.
 	h -= (1.0 - smoothstep(0.0, 6.0, from_edge)) * 1.5
 	# Ease down to the neighbours' flat ground at the west and north edges.
-	var west := smoothstep(Z0, Z0 + EDGE_BLEND, z)
+	var west := smoothstep(HILLS_Z0, HILLS_Z0 + EDGE_BLEND, z)
 	var top := 1.0 - smoothstep(X1 - EDGE_BLEND, X1, x)
 	var keep := west * west * (3.0 - 2.0 * west) * top
 	return h * keep

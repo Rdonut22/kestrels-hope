@@ -70,7 +70,7 @@ func _ready() -> void:
 func _spawn(anywhere: bool) -> Dictionary:
 	var p := Vector2.ZERO
 	for attempt in 40:
-		var z := _rng.randf_range(Land.Z0 + 40.0, Land.Z1 - 20.0)
+		var z := _rng.randf_range(Land.HILLS_Z0 + 40.0, Land.Z1 - 20.0)
 		var x: float
 		if anywhere:
 			x = _rng.randf_range(Land.edge_x(z) - 10.0, Land.X1 - 20.0)
@@ -171,8 +171,11 @@ func _update(delta: float) -> void:
 		var fade := smoothstep(0.0, fade_time, float(w["age"]))
 		fade *= 1.0 - smoothstep(float(w["life"]) - fade_time * 2.0, float(w["life"]), float(w["age"]))
 		fade *= 1.0 - smoothstep(10.0, 45.0, float(w["over"]) * float(w["speed"]))
+		# The fog stays on the hills: it thins out as it nears the crash
+		# site (downhill, west, at the hills' foot).
+		fade *= smoothstep(Land.HILLS_Z0, Land.HILLS_Z0 + 35.0, p.y)
 		var gone := float(w["age"]) > float(w["life"]) or float(w["over"]) * float(w["speed"]) > 45.0 \
-			or p.x > Land.X1 + 10.0 or p.y < Land.Z0 or p.y > Land.Z1
+			or p.x > Land.X1 + 10.0 or p.y < Land.HILLS_Z0 or p.y > Land.Z1
 		if gone:
 			_wisps[i] = _spawn(false)
 			continue

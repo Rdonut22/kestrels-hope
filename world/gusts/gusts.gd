@@ -18,6 +18,9 @@ extends Node3D
 ## - Fog: world/gusts/gusts_fog.gd.
 ## - A barrier just back from the edge.
 ##
+## West of the hills the coast carries on under the crash site as a flat
+## strip at its ground height (see gusts_terrain.gd).
+##
 ## Coordinates: the crash site's; this node sits at its ground height
 ## (GROUND_Y), like world/cliffs/cliffs.gd. +x north, +z east; the coast
 ## faces south (-x). Built at runtime in _ready(); a saved scene holds only
@@ -53,17 +56,30 @@ const UNDER := 6.0
 
 var _ocean_mat: ShaderMaterial
 var _sky_told := false
+## The rows along the coast: their z and their north end. Where the strip
+## meets the hills (HILLS_Z0) there are two rows at the same z, so the
+## ground steps from one north edge to the other without a sloping seam.
 var _zs := PackedFloat32Array()
+var _norths := PackedFloat32Array()
 
 
 func _ready() -> void:
 	if Engine.is_editor_hint() and not preview_in_editor:
 		return
 	var z := Land.Z0
+	while z < Land.HILLS_Z0:
+		_zs.append(z)
+		_norths.append(Land.STRIP_X1)
+		z += ROW
+	_zs.append(Land.HILLS_Z0)
+	_norths.append(Land.STRIP_X1)
+	z = Land.HILLS_Z0
 	while z < Land.Z1:
 		_zs.append(z)
+		_norths.append(Land.X1)
 		z += ROW
 	_zs.append(Land.Z1)
+	_norths.append(Land.X1)
 	_build_ground()
 	_build_face()
 	_build_rocks()
@@ -97,36 +113,29 @@ func _process(_delta: float) -> void:
 			_ocean_mat.set_shader_parameter(k[1], v)
 
 
-## The ground's columns at row z: x from the edge inland to the north edge.
-func _columns(z: float) -> PackedFloat32Array:
-	var e := Land.edge_x(z)
-	var xs := PackedFloat32Array()
-	for b in BROW_COLS:
-		xs.append(e + float(b))
-	var n := int(ceil((Land.X1 - (e + 4.0)) / COL))
-	for i in n + 1:
-		xs.append(lerpf(e + 4.0, Land.X1, float(i) / float(n)))
-	return xs
+## How many columns a row needs: from the edge inland to its north end.
+func _column_count(z: float, north: float) -> int:
+	return BROW_COLS.size() + int(ceil((north - (Land.edge_x(z) + 4.0)) / COL)) + 1
 
 
 func _build_ground() -> void:
 	# Every row has the same number of columns (the edge moves, the north
 	# edge doesn't): use the widest count and spread each row's evenly.
 	var counts := 0
-	for z in _zs:
-		counts = maxi(counts, _columns(z).size())
+	for r in _zs.size():
+		counts = maxi(counts, _column_count(_zs[r], _norths[r]))
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	for z in _zs:
-		var xs := _columns(z)
+	for r in _zs.size():
+		var z := _zs[r]
 		var e := Land.edge_x(z)
 		for i in counts:
 			var x: float
 			if i < BROW_COLS.size():
-				x = xs[i]
+				x = e + float(BROW_COLS[i])
 			else:
 				var u := float(i - BROW_COLS.size()) / float(counts - BROW_COLS.size() - 1)
-				x = lerpf(e + 4.0, Land.X1, u)
+				x = lerpf(e + 4.0, _norths[r], u)
 			var y := Land.lip(z) if i == 0 else Land.height(x, z)
 			st.add_vertex(Vector3(x, y, z))
 	for r in _zs.size() - 1:
@@ -368,8 +377,8 @@ func _ocean() -> MeshInstance3D:
 ## Grass over the hills (world/grass_field.gd on this height field): thick
 ## everywhere on land, taller in the hollows, thinning at the brow.
 func _build_grass() -> void:
-	const SIZE := 400.0
-	const PX := 200
+	const SIZE := 710.0
+	const PX := 355
 	var centre := Vector2((Land.X0 + Land.X1) * 0.5, (Land.Z0 + Land.Z1) * 0.5)
 	var img := Image.create(PX, PX, false, Image.FORMAT_RGB8)
 	var tall := FastNoiseLite.new()

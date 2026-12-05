@@ -3606,28 +3606,47 @@ func _build_crash_site() -> void:
 	ground.add_to_group("grass_surface", true)
 	_add(site, ground, "Ground")
 	var gm := MeshInstance3D.new()
-	# Flat ground west of x = 96; the rolling ground east of it is
-	# _build_east_terrain's.
+	# Flat ground west of x = 96 (the rolling ground east of it is
+	# _build_east_terrain's), and west of z = 96 (east of it are the Gusts'
+	# hills) and north of x = -100 (south of it, the Gusts' coast strip runs
+	# under the crash site to the sea cliffs): world/gusts/gusts.gd.
 	var plane := PlaneMesh.new()
-	plane.size = Vector2(396, 600)
-	plane.center_offset = Vector3(-102, 0, 0)
+	plane.size = Vector2(196, 396)
+	plane.center_offset = Vector3(-2, 0, -102)
 	gm.mesh = plane
 	gm.material_override = mats["ground"]
 	_add(ground, gm, "Mesh")
-	var gcs := CollisionShape3D.new()
-	var gshape := BoxShape3D.new()
-	gshape.size = Vector3(600, 2, 600)
-	gcs.shape = gshape
-	gcs.position.y = -1.0
-	_add(ground, gcs, "Collision")
+	# The corner beyond the strip's west end, up to the west coast's cliffs.
+	var gm2 := MeshInstance3D.new()
+	var plane2 := PlaneMesh.new()
+	plane2.size = Vector2(155, 70)
+	plane2.center_offset = Vector3(-177.5, 0, -265)
+	gm2.mesh = plane2
+	gm2.material_override = mats["ground"]
+	_add(ground, gm2, "CornerMesh")
+	for c in [[Vector3(-2, -1, -102), Vector3(196, 2, 396), "Collision"],
+			[Vector3(-177.5, -1, -265), Vector3(155, 2, 70), "CornerCollision"]]:
+		var gcs := CollisionShape3D.new()
+		var gshape := BoxShape3D.new()
+		gshape.size = c[1]
+		gcs.shape = gshape
+		gcs.position = c[0]
+		_add(ground, gcs, c[2])
 	# Invisible walls so you can't wander off the map.
-	# The crash site's square, opening east into the forest beyond the
-	# Great Ring, which runs to the valley at x = 925. Tall, for the hills.
-	for b in [[Vector3(0, 5, -95), Vector3(200, 12, 2)], [Vector3(0, 5, 95), Vector3(200, 12, 2)],
+	# The crash site's square, opening north into the forest beyond the
+	# Great Ring, which runs to the valley at x = 925, and east into the
+	# Gusts' hills (world/gusts/gusts.gd: its own barrier runs along the
+	# cliff edge). Tall, for the hills.
+	for b in [[Vector3(0, 5, -95), Vector3(200, 12, 2)],
 			[Vector3(-95, 5, 0), Vector3(2, 12, 200)],
 			[Vector3(95, 100, -172.5), Vector3(2, 300, 155)], [Vector3(95, 100, 157.5), Vector3(2, 300, 125)],
 			[Vector3(510, 100, 220), Vector3(832, 300, 2)],
-			[Vector3(925, 100, -15), Vector3(2, 300, 472)]]:
+			[Vector3(925, 100, -15), Vector3(2, 300, 472)],
+			# The Gusts: west of the hills south of the square, along the
+			# forest to the north, and at the far east end.
+			[Vector3(-177.5, 100, 95), Vector3(165, 300, 2)],
+			[Vector3(95, 100, 345), Vector3(2, 300, 250)],
+			[Vector3(-82, 100, 468), Vector3(360, 300, 2)]]:
 		var wall := StaticBody3D.new()
 		wall.position = b[0]
 		_add(site, wall, "Boundary")
@@ -4154,6 +4173,13 @@ func _build_redwoods(site: Node3D, ground_y: float) -> Array:
 	cliffs.set_script(load("res://world/cliffs/cliffs.gd"))
 	cliffs.position.y = ground_y
 	_add(site, cliffs, "Cliffs")
+	# The Gusts: rolling hills with drifting fog east of the crash site,
+	# and the south coast's sea cliffs (world/gusts/gusts.gd builds them
+	# when the scene loads).
+	var gusts := Node3D.new()
+	gusts.set_script(load("res://world/gusts/gusts.gd"))
+	gusts.position.y = ground_y
+	_add(site, gusts, "Gusts")
 	_build_east_forest(site, meshes, rmats, ground_y)
 	_build_far_mountains(site, ground_y)
 	return trunks
