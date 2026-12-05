@@ -236,10 +236,10 @@ func prompt() -> String:
 		return "[1] MAIN DRIVE   [2] NAV   [3] DIAGNOSTICS      [Esc] Back"
 	if view.confirm_landing:
 		return "[E] Confirm landing      [Esc] Abort"
-	var text := "[Left/Right] Screens"
+	var text := "[A/D] Screens"
 	match view.current_tab():
 		"DIAGNOSTICS":
-			text += "   [Up/Down] Systems"
+			text += "   [W/S] Systems"
 		"NAV":
 			if Game.state().has_flag("hud_all_seen") and not Game.state().has_flag("landing_confirmed"):
 				text += "   [E] Initiate landing"

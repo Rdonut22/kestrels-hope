@@ -324,7 +324,7 @@ func _draw_diagnostics(v: Rect2, t: float) -> void:
 		if i > 0:
 			draw_line(prev, p, _col(sys.col), 1.5)
 		prev = p
-	_text(Vector2(v.position.x + 10, v.end.y - 6), "UP / DOWN  CYCLE SYSTEMS", 14, DIM.lightened(0.2))
+	_text(Vector2(v.position.x + 10, v.end.y - 6), "W / S  CYCLE SYSTEMS", 14, DIM.lightened(0.2))
 
 
 # ---------- comms ----------

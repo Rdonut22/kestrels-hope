@@ -180,9 +180,9 @@ func _run() -> void:
 	# E on the required task: nothing changes.
 	await _key(KEY_E)
 	_check(gs.objective_tracked(EAT), "E on a required task doesn't untrack it")
-	# Up/Down select; E toggles an optional one.
-	await _key(KEY_DOWN)
-	_check(panel.selected == TEST_TASK, "Down selects the next row")
+	# W/S select; E toggles an optional one.
+	await _key(KEY_S)
+	_check(panel.selected == TEST_TASK, "S selects the next row")
 	await _key(KEY_E)
 	_check(not gs.objective_tracked(TEST_TASK), "E untracks an optional task")
 	await _wait(5)
@@ -197,8 +197,8 @@ func _run() -> void:
 	_check(gs.objective_tracked(TEST_TASK), "clicking TRACK tracks it")
 	_check(panel.hit_rect("track", EAT) == Rect2(), "a required row has no track control")
 	# Missions.
-	await _key(KEY_LEFT)
-	_check(panel.category == "mission" and panel.selected == TEST_MISSION, "Left switches to Missions")
+	await _key(KEY_A)
+	_check(panel.category == "mission" and panel.selected == TEST_MISSION, "A switches to Missions")
 	await _shot("5_discoveries_missions")
 	await _key(KEY_E)
 	_check(not gs.objective_tracked(TEST_MISSION), "an optional mission can be untracked")

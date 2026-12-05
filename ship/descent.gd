@@ -553,9 +553,9 @@ func prompt() -> String:
 	if t < T_PREP:
 		return ""
 	if t < T_FAIL:
-		return "[Left/Right] Bank    [Up/Down] Nose"
+		return "[A/D] Bank    [W/S] Nose"
 	if t < T_CONTACT - 2.0:
-		return "HOLD [LEFT/RIGHT] AGAINST THE ROLL"
+		return "HOLD [A/D] AGAINST THE ROLL"
 	return ""
 
 

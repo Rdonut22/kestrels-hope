@@ -15,7 +15,7 @@ extends Control
 ##           or MISSION tag, description, then "REQUIRED - COMPLETE TO
 ##           CONTINUE" for a required one, or TRACK / HUD FOCUS buttons
 ##
-## Keys: Up/Down select, Left/Right switch category, E/Enter
+## Keys: W/S or Up/Down select, A/D or Left/Right switch category, E/Enter
 ## track or untrack, F make it the HUD's focus, Esc / Backspace back to the
 ## terminal's home screen (Tab closes the terminal). The mouse works on everything.
 
