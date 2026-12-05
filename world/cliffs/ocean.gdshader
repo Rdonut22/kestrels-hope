@@ -33,6 +33,10 @@ uniform sampler2D coast : filter_linear, repeat_disable;
 uniform vec2 coast_x = vec2(-1000.0, 1800.0);
 uniform float coast_z0 = -400.0;
 uniform float coast_z_span = 400.0;
+// 0: the west coast (as above). 1: a coast running east-west with the sea
+// to the south (-x), as the Gusts' (world/gusts/gusts.gd): the texture
+// then holds the edge's x for each z, coast_x is the z range.
+uniform int coast_axis = 0;
 // The washes (sRGB, as picked from the reference).
 uniform vec3 turquoise : source_color = vec3(0.13, 0.6, 0.66);
 uniform vec3 teal : source_color = vec3(0.05, 0.46, 0.58);
@@ -86,6 +90,9 @@ float fbm(vec2 p) {
 
 // How far out from the foot of the cliffs at p (m).
 float offshore(vec2 p) {
+	if (coast_axis == 1) {
+		p = p.yx;
+	}
 	float cu = clamp((p.x - coast_x.x) / (coast_x.y - coast_x.x), 0.0, 1.0);
 	return coast_z0 + textureLod(coast, vec2(cu, 0.5), 0.0).r * coast_z_span - p.y;
 }

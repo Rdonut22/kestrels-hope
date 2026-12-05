@@ -21,6 +21,10 @@ extends Node3D
 ## Grow on the rolling ground east of the crash site (world/east_terrain.gd)
 ## instead of flat ground.
 @export var follow_terrain := false
+## Grow on another height field instead: a script with a static
+## height(x, z) in the parent's coordinates (world/gusts/gusts_terrain.gd).
+## Such a field leaves the forest floor's grass maps alone.
+@export var height_source: Script
 
 ## Beyond view_distance, a sparse layer of simple tufts carries on out to
 ## here (0: none), so the meadow doesn't stop at bare ground. It grows up
@@ -134,7 +138,7 @@ func _make_far_layer() -> void:
 	far.set_script(get_script())
 	far.set("far_layer", true)
 	far.set("_near_distance", view_distance)
-	for p in ["density_map", "area_size", "min_height", "max_height", "follow_terrain",
+	for p in ["density_map", "area_size", "min_height", "max_height", "follow_terrain", "height_source",
 			"wind_direction", "wind_strength", "wind_speed", "wave_scale", "gust_strength", "gust_scale", "flutter"]:
 		far.set(p, get(p))
 	far.set("chunk_size", 48.0)
@@ -147,7 +151,7 @@ func _make_far_layer() -> void:
 
 ## Tells the ground where this field's grass grows (world/forest_floor.gdshader).
 func _show_on_ground() -> void:
-	if not density_map or not ResourceLoader.exists(GROUND_MAT):
+	if height_source or not density_map or not ResourceLoader.exists(GROUND_MAT):
 		return
 	var gm := load(GROUND_MAT) as ShaderMaterial
 	if gm == null:
@@ -180,7 +184,9 @@ func _build() -> void:
 		if n is Node3D:
 			var at := to_local((n as Node3D).global_position)
 			_holes.append(Vector3(at.x, at.z, float(n.get_meta("no_grass_radius", 0.0))))
-	if follow_terrain:
+	if height_source:
+		height_source.call("height", 0.0, 0.0)  # likewise
+	elif follow_terrain:
 		Terrain.height(0.0, 0.0)  # its noise is set up here, not on a worker
 	# What's around the camera right away; the rest streams in (_process).
 	# (The far layer always streams, a chunk at a time, off the main thread:
@@ -328,7 +334,9 @@ func _chunk_buffers(c: Vector2i) -> Array:
 		var size := h / (0.55 if short else 1.0)
 		var b := Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(size * rng.randf_range(0.85, 1.25), size, size * rng.randf_range(0.85, 1.25)))
 		var y := 0.0
-		if follow_terrain:
+		if height_source:
+			y = height_source.call("height", _origin.x + x, _origin.z + z)
+		elif follow_terrain:
 			y = Terrain.height(_origin.x + x, _origin.z + z)
 		var tint := Color(1, 1, 1).lerp(Color(1.12, 1.08, 0.8), rng.randf() * 0.5).lerp(Color(0.8, 0.9, 0.8), rng.randf() * 0.3)
 		# MultiMesh buffer layout: 3x4 transform rows, then the colour.
