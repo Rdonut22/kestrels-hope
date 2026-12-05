@@ -73,10 +73,10 @@ void fragment() {
 		// darker rock, with any snow and moss kept to the ledges.
 		float steep = 1.0 - smoothstep(0.3, 0.62, n.y);
 		vec3 around = textureLod(albedo_tex, UV, 4.0).rgb;
-		vec3 rock = mix(vec3(dot(around, vec3(0.3, 0.55, 0.15))), around, 0.6) * 0.85;
+		vec3 rock = mix(vec3(dot(around, vec3(0.3, 0.55, 0.15))), around, 0.8) * 0.92;
 		// The crystal is left as it is.
 		float crystal = smoothstep(0.06, 0.2, col.b - col.r);
-		col = mix(col, rock, steep * 0.6 * (1.0 - crystal));
+		col = mix(col, rock, steep * 0.5 * (1.0 - crystal));
 	}
 	// Rock grain: light and dark from the detail texture, at two sizes.
 	vec3 d1 = tri(detail_tex, v_wpos, w, detail_tile);
@@ -86,7 +86,9 @@ void fragment() {
 	// More contrast than the texture's own: from this far, its dark rock and
 	// white snow blur into a pale middle tone; this keeps the rock dark and
 	// the snow and crystal bright, as on the model up close.
-	col = clamp(pow(col, vec3(contrast)) * brighten, 0.0, 1.0);
+	// Closer in, the rock needs less of it, or it turns black.
+	float c = mix(1.3, contrast, smoothstep(700.0, 2200.0, dcam));
+	col = clamp(pow(col, vec3(c)) * brighten, 0.0, 1.0);
 	float d = dcam;
 	float k = smoothstep(haze_start, haze_end, d) * haze_max;
 	// Thicker haze low down, where the ridges meet the land or the sea.

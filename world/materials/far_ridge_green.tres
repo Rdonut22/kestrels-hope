@@ -1,16 +1,18 @@
 [gd_resource type="ShaderMaterial" format=3]
 
-[ext_resource type="Shader" path="res://world/far_ridge.gdshader" id="1_eqqlh"]
-[ext_resource type="Texture2D" path="res://world/mountains/models/ridge_green_0.jpg" id="2_ii01b"]
-[ext_resource type="Texture2D" path="res://world/mountains/models/ridge_green_2.jpg" id="3_hsy6c"]
-[ext_resource type="Texture2D" path="res://world/mountains/models/ridge_green_1.jpg" id="4_qwbf4"]
+[ext_resource type="Shader" path="res://world/far_ridge.gdshader" id="1_hsy6c"]
+[ext_resource type="Texture2D" path="res://world/mountains/models/ridge_green_0.jpg" id="2_qwbf4"]
+[ext_resource type="Texture2D" path="res://world/cliffs/textures/cliff_rock_tile_normal.png" id="3_6fl3l"]
+[ext_resource type="Texture2D" path="res://world/cliffs/textures/cliff_rock_tile.png" id="4_p4tk2"]
+[ext_resource type="Texture2D" path="res://world/mountains/models/ridge_green_2.jpg" id="5_ieap8"]
+[ext_resource type="Texture2D" path="res://world/mountains/models/ridge_green_1.jpg" id="6_xior3"]
 
 [resource]
 render_priority = 0
-shader = ExtResource("1_eqqlh")
-shader_parameter/albedo_tex = ExtResource("2_ii01b")
-shader_parameter/normal_tex = ExtResource("3_hsy6c")
-shader_parameter/orm_tex = ExtResource("4_qwbf4")
+shader = ExtResource("1_hsy6c")
+shader_parameter/albedo_tex = ExtResource("2_qwbf4")
+shader_parameter/normal_tex = ExtResource("5_ieap8")
+shader_parameter/orm_tex = ExtResource("6_xior3")
 shader_parameter/haze = Color(0.52, 0.7, 0.66, 1)
 shader_parameter/world_tint = Color(1, 1, 1, 1)
 shader_parameter/haze_start = 900.0
@@ -20,3 +22,9 @@ shader_parameter/sky_haze = Color(0.6, 0.72, 0.84, 1)
 shader_parameter/glint = 0.35
 shader_parameter/contrast = 1.8
 shader_parameter/brighten = 1.3
+shader_parameter/baked = 0.0
+shader_parameter/detail_tex = ExtResource("4_p4tk2")
+shader_parameter/detail_nrm = ExtResource("3_6fl3l")
+shader_parameter/detail_tile = 60.0
+shader_parameter/detail_big = 260.0
+shader_parameter/detail_strength = 0.55
