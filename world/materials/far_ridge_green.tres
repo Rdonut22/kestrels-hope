@@ -28,3 +28,6 @@ shader_parameter/detail_nrm = ExtResource("3_6fl3l")
 shader_parameter/detail_tile = 60.0
 shader_parameter/detail_big = 260.0
 shader_parameter/detail_strength = 0.55
+shader_parameter/sea_y = -100000.0
+shader_parameter/notch_height = 16.0
+shader_parameter/notch_depth = 10.0
