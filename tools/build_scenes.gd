@@ -4708,9 +4708,13 @@ func _build_far_mountains(site: Node3D, ground_y: float) -> void:
 		# next pass, world/far_ridge_surf.gdshader).
 		var sea_mat := mat.duplicate() as ShaderMaterial
 		sea_mat.set_shader_parameter("sea_y", ground_y + SEA_LEVEL)
+		sea_mat.set_shader_parameter("notch_height", 26.0)
+		sea_mat.set_shader_parameter("notch_depth", 16.0)
 		var surf := ShaderMaterial.new()
 		surf.shader = load("res://world/far_ridge_surf.gdshader")
 		surf.set_shader_parameter("sea_y", ground_y + SEA_LEVEL)
+		surf.set_shader_parameter("foam_width", 75.0)
+		surf.set_shader_parameter("depth", 26.0)
 		sea_mat.next_pass = surf
 		_save_resource(sea_mat, "res://world/materials/far_ridge_%s_sea.tres" % n)
 		kinds[n] = [mesh, mat, sea_mat]

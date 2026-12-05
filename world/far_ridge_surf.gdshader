@@ -12,9 +12,9 @@ render_mode unshaded, blend_mix, depth_draw_never, cull_disabled, shadows_disabl
 // that roll outward with the swells.
 
 uniform float sea_y = -100000.0;
-uniform float foam_width = 34.0;
+uniform float foam_width = 75.0;
 // How far under the water the band reaches (its outer edge).
-uniform float depth = 24.0;
+uniform float depth = 26.0;
 uniform vec3 foam_col : source_color = vec3(0.93, 0.97, 0.98);
 uniform vec3 haze : source_color = vec3(0.52, 0.7, 0.66);
 uniform vec3 world_tint : source_color = vec3(1.0);
@@ -61,12 +61,12 @@ void fragment() {
 	float t = TIME;
 	vec2 p = v_wpos.xz;
 	// Thick at the rock, thinning out.
-	float edge = 1.0 - smoothstep(0.05, 0.75, v_out + (vnoise(p * 0.05 + t * 0.05) - 0.5) * 0.35);
+	float edge = 1.0 - smoothstep(0.2, 0.85, v_out + (vnoise(p * 0.03 + t * 0.05) - 0.5) * 0.4);
 	// Rings rolling outward with the swells, broken into streaks.
 	float ring = sin((v_out * 5.0 - t * 0.35 + vnoise(p * 0.02) * 2.0) * 6.2832) * 0.5 + 0.5;
-	float streak = vnoise(p * 0.09 + vec2(t * 0.15, -t * 0.1));
+	float streak = vnoise(p * 0.05 + vec2(t * 0.15, -t * 0.1));
 	float foam = edge * 0.85 + ring * streak * (1.0 - smoothstep(0.2, 1.0, v_out)) * 0.7;
-	foam *= smoothstep(0.25, 0.55, streak + edge * 0.6);
+	foam *= smoothstep(0.2, 0.5, streak + edge * 0.8);
 	// Breaking: brighter bursts along the shore as the swells hit.
 	float hit = smoothstep(0.55, 0.9, vnoise(vec2((p.x + p.y) * 0.01 - t * 0.07, t * 0.12)));
 	foam = clamp(foam + hit * (1.0 - smoothstep(0.0, 0.35, v_out)) * 0.5, 0.0, 1.0);
@@ -76,5 +76,5 @@ void fragment() {
 	k = max(k, (1.0 - smoothstep(-100.0, 60.0, v_wpos.y)) * haze_max * 0.7);
 	vec3 hz = mix(haze, sky_haze * dot(haze, vec3(0.33)) / 0.72, 0.6);
 	ALBEDO = mix(foam_col * world_tint, hz * world_tint, k);
-	ALPHA = foam * 0.9 * (1.0 - k * 0.5);
+	ALPHA = foam * 0.95 * (1.0 - k * 0.4);
 }

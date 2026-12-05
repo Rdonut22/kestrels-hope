@@ -41,8 +41,8 @@ uniform float detail_strength = 0.55;
 // there. Their foam on the water round them is far_ridge_surf.gdshader
 // (this material's next pass). Off (far below everything) by default.
 uniform float sea_y = -100000.0;
-uniform float notch_height = 16.0;
-uniform float notch_depth = 10.0;
+uniform float notch_height = 26.0;
+uniform float notch_depth = 16.0;
 
 varying vec3 v_wpos;
 varying vec3 v_wnrm;
@@ -145,9 +145,9 @@ void fragment() {
 		// there as the swells come in.
 		float t = TIME;
 		float hit = smoothstep(0.5, 0.92, r_noise(vec2(along * 0.01 - t * 0.07, t * 0.12)));
-		float reach = 1.5 + hit * (6.0 + 16.0 * r_noise(vec2(along * 0.05, t * 0.2)));
-		float foam = (1.0 - smoothstep(reach * 0.35, reach, h)) * smoothstep(-2.0, -0.2, h);
-		foam *= smoothstep(0.3, 0.7, r_noise(vec2(along * 0.22 + t * 0.4, h * 0.45 - t * 1.6)) + (1.0 - clamp(h / reach, 0.0, 1.0)) * 0.45);
+		float reach = 4.0 + hit * (14.0 + 30.0 * r_noise(vec2(along * 0.05, t * 0.2)));
+		float foam = (1.0 - smoothstep(reach * 0.45, reach, h)) * smoothstep(-2.0, -0.2, h);
+		foam *= smoothstep(0.25, 0.6, r_noise(vec2(along * 0.12 + t * 0.4, h * 0.25 - t * 1.6)) + (1.0 - clamp(h / reach, 0.0, 1.0)) * 0.6);
 		col = mix(col, vec3(0.92, 0.96, 0.97), clamp(foam, 0.0, 1.0) * 0.9);
 		// Under the water: sunk into the sea's colour.
 		col = mix(col, vec3(0.05, 0.2, 0.24), smoothstep(-0.5, -6.0, h) * 0.85);
