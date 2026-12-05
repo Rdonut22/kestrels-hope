@@ -4668,6 +4668,11 @@ func _grass_map_east(trunks: Array, glades: FastNoiseLite, village: Vector2) -> 
 	return tex
 
 
+## The sea's height below the crash site's flat ground (as
+## world/cliffs/cliff_line.gd's SEA).
+const SEA_LEVEL := -85.0
+
+
 ## Mountains round the horizon: the user's two ridge models (green, and grey
 ## rock with snow, both with cyan crystal), scattered in two rings all round
 ## the map (they replace the sky's painted ranges at the crash site, and the
@@ -4698,7 +4703,17 @@ func _build_far_mountains(site: Node3D, ground_y: float) -> void:
 		mat.set_shader_parameter("detail_tex", load("res://world/cliffs/textures/cliff_rock_tile.png"))
 		mat.set_shader_parameter("detail_nrm", load("res://world/cliffs/textures/cliff_rock_tile_normal.png"))
 		_save_resource(mat, "res://world/materials/far_ridge_%s.tres" % n)
-		kinds[n] = [mesh, mat]
+		# The same for ridges standing in the sea: a notch worn in above the
+		# water, wet rock and surf, and foam round them on the water (its
+		# next pass, world/far_ridge_surf.gdshader).
+		var sea_mat := mat.duplicate() as ShaderMaterial
+		sea_mat.set_shader_parameter("sea_y", ground_y + SEA_LEVEL)
+		var surf := ShaderMaterial.new()
+		surf.shader = load("res://world/far_ridge_surf.gdshader")
+		surf.set_shader_parameter("sea_y", ground_y + SEA_LEVEL)
+		sea_mat.next_pass = surf
+		_save_resource(sea_mat, "res://world/materials/far_ridge_%s_sea.tres" % n)
+		kinds[n] = [mesh, mat, sea_mat]
 	# Clusters of ridges at random bearings round the map, with gaps between
 	# and the odd one on its own: each ridge its own distance (1.2-3.3 km),
 	# width, height (low hills to towering peaks), depth and sinking, turned
@@ -4729,7 +4744,10 @@ func _build_far_mountains(site: Node3D, ground_y: float) -> void:
 		var deep := rng.randf_range(0.6, 1.6)
 		var yaw := -a + PI * 0.5 + rng.randf_range(-1.0, 1.0)
 		var base := -40.0 + maxf(p.x - 900.0, 0.0) * 0.07
-		if p.y < -400.0:
+		# In the sea: the west sea, and the south sea off the Gusts
+		# (world/gusts/gusts.gd's ocean, south of x = -150).
+		var in_sea := p.y < -400.0 or p.x < -150.0
+		if in_sea:
 			base = -110.0
 		# Some sunk deep, so only their tops show.
 		var sink := rng.randf_range(0.0, 0.25) if rng.randf() < 0.6 else rng.randf_range(0.25, 0.55)
@@ -4737,7 +4755,7 @@ func _build_far_mountains(site: Node3D, ground_y: float) -> void:
 		var kind: Array = kinds[colour if rng.randf() < 0.17 else colour + "_plain"]
 		var mi := MeshInstance3D.new()
 		mi.mesh = kind[0]
-		mi.material_override = kind[1]
+		mi.material_override = kind[2] if in_sea else kind[1]
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		# The model's base is 0.21 below its middle, and it's 0.425 tall.
 		var h := 0.425 * s * tall

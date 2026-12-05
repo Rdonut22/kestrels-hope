@@ -30,11 +30,13 @@ func _ready() -> void:
 	_sky = _env.sky.sky_material
 	_was_night = not is_night()
 	# Pixel-art world materials take an explicit tint instead of scene lighting.
+	# (Their next passes too: the sea ridges' surf.)
 	for n in get_parent().find_children("*", "GeometryInstance3D", true, false):
 		var m = n.material_override
-		if m is ShaderMaterial and m.shader and m.shader.resource_path.begins_with("res://world/") \
-				and not _tinted.has(m):
-			_tinted.append(m)
+		while m is ShaderMaterial:
+			if m.shader and m.shader.resource_path.begins_with("res://world/") and not _tinted.has(m):
+				_tinted.append(m)
+			m = m.next_pass
 	_apply()
 
 
