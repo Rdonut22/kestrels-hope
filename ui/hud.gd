@@ -54,6 +54,11 @@ func _ready() -> void:
 	var objective: Control = (load("res://ui/discoveries/objective_hud.gd") as GDScript).new()
 	add_child(objective)
 	move_child(objective, _wrist.get_index() + 1)
+	# The minimap (M), upper right under the objective badge, ui/minimap;
+	# under the fade, like the compass.
+	var minimap: Control = (load("res://ui/minimap/minimap.gd") as GDScript).new()
+	add_child(minimap)
+	move_child(minimap, fade.get_index())
 
 
 ## The vitals panel (ui/vitals), showing Gana's vitals (a method, not a
