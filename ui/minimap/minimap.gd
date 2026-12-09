@@ -1,6 +1,6 @@
 extends Control
 
-## The minimap: a round window onto the survey map in the HUD's upper right,
+## The minimap: a rounded-rectangle window onto the survey map in the HUD's upper right,
 ## under the objective badge (ui/discoveries/objective_hud.gd). North is up;
 ## the arrow in the middle is you, turned the way you're looking. M shows or
 ## hides it. It hides with the rest of the HUD chrome (menus, the wrist
@@ -23,10 +23,11 @@ const MAP_Z := Vector2(-340.0, 480.0)
 const REF_H := 978.0
 const TOP := 156.0
 const RIGHT := 30.0
-const DIAMETER := 230.0
+const PANEL := Vector2(250.0, 210.0)
 
-## How far the map reaches from the centre to the rim (metres).
-@export var reach_m := 150.0
+## How far the map reaches from the centre to the side edges (metres);
+## the top and bottom follow the panel's shape.
+@export var reach_m := 160.0
 @export var shown := true
 
 # The survey map's palette: a near-black warm ground, one glowing amber.
@@ -69,11 +70,14 @@ func _ready() -> void:
 func _fit() -> void:
 	var vp := get_viewport().get_visible_rect().size
 	_scale = vp.y / REF_H
-	var d := DIAMETER * _scale
-	size = Vector2(d, d + 22.0 * _scale)
-	position = Vector2(vp.x - (RIGHT + DIAMETER) * _scale, TOP * _scale)
-	_disc.size = Vector2(d, d)
+	var d := PANEL * _scale
+	size = Vector2(d.x, d.y + 22.0 * _scale)
+	position = Vector2(vp.x - (RIGHT + PANEL.x) * _scale, TOP * _scale)
+	_disc.size = d
 	_overlay.size = size
+	_mat.set_shader_parameter("size_px", d)
+	_mat.set_shader_parameter("corner_px", 7.0 * _scale)
+	_mat.set_shader_parameter("border_px", maxf(1.5, 2.0 * _scale))
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -102,14 +106,15 @@ func _process(delta: float) -> void:
 	var span := Vector2(MAP_Z.y - MAP_Z.x, MAP_X.y - MAP_X.x)
 	var uv := Vector2((p.z - MAP_Z.x) / span.x, (MAP_X.y - p.x) / span.y)
 	_mat.set_shader_parameter("centre_uv", uv)
-	_mat.set_shader_parameter("reach_uv", Vector2(reach_m / span.x, reach_m / span.y))
+	var reach_z := reach_m * PANEL.y / PANEL.x
+	_mat.set_shader_parameter("reach_uv", Vector2(reach_m / span.x, reach_z / span.y))
 	_mat.set_shader_parameter("opacity", _alpha)
 	_overlay.queue_redraw()
 
 
 func _draw_overlay() -> void:
-	var d := DIAMETER * _scale
-	var c := Vector2(d, d) * 0.5
+	var d := PANEL * _scale
+	var c := d * 0.5
 	var a := _alpha
 	# The player: an arrow pointing the way the camera looks (north up, east right).
 	var h := deg_to_rad(_heading)
@@ -120,13 +125,12 @@ func _draw_overlay() -> void:
 	_overlay.draw_colored_polygon(pts, Color(DARK, a))
 	var inner := PackedVector2Array([c + dir * k * 1.05, c - dir * k * 0.65 + side * k * 0.62, c - dir * k * 0.2, c - dir * k * 0.65 - side * k * 0.62])
 	_overlay.draw_colored_polygon(inner, Color(HOT, a))
-	# N at the top of the rim.
-	var fs := int(round(15.0 * _scale))
-	var n_pos := Vector2(c.x, 0.0) + Vector2(0.0, 2.0 * _scale)
-	_overlay.draw_circle(n_pos + Vector2(0, 6.0 * _scale), 9.0 * _scale, Color(DARK, a))
-	_overlay.draw_string(_font, n_pos + Vector2(-5.0 * _scale, 11.0 * _scale), "N", HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(HOT, a))
+	# N inside the top edge, with a small tick.
+	var fs := int(round(14.0 * _scale))
+	_overlay.draw_line(Vector2(c.x, 2.0 * _scale), Vector2(c.x, 8.0 * _scale), Color(HOT, a), maxf(1.5, 2.0 * _scale))
+	_overlay.draw_string(_font, Vector2(c.x - 4.5 * _scale, 22.0 * _scale), "N", HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(HOT, a))
 	# The key hint under the disc.
 	var hint := "[M] MAP"
 	var hs := int(round(12.0 * _scale))
 	var w := _font.get_string_size(hint, HORIZONTAL_ALIGNMENT_LEFT, -1, hs).x
-	_overlay.draw_string(_font, Vector2(c.x - w * 0.5, d + 16.0 * _scale), hint, HORIZONTAL_ALIGNMENT_LEFT, -1, hs, Color(AMBER, a * 0.75))
+	_overlay.draw_string(_font, Vector2(c.x - w * 0.5, d.y + 16.0 * _scale), hint, HORIZONTAL_ALIGNMENT_LEFT, -1, hs, Color(AMBER, a * 0.75))
