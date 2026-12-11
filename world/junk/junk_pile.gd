@@ -26,17 +26,25 @@ extends Node3D
 			_rebuild()
 @export var seed := 1
 ## Parts in the heap.
-@export_range(1, 80) var count := 30
-## Spread of the heap's centre (metres). Parts land within about twice this.
-@export var spread := 1.1
+@export_range(1, 80) var count := 44
+## Height of the heap at its middle (metres; 1.8 is about six feet).
+@export var height := 1.8
+## The heap's buried core, as a share of its height: a mound of earth and
+## crushed scrap under the parts, so it takes dozens rather than hundreds
+## of them to make a heap this size. 0: no core.
+@export_range(0.0, 0.9) var core := 0.8
+## Where parts are dropped, as a share of the core's radius (1: all over
+## it; less piles them up in the middle).
+@export var spread := 0.9
 ## Overall size of the parts (1 = the kit's own scale, about 0.4-1.4 m).
-@export var part_scale := 1.0
+@export var part_scale := 1.15
 ## Parts lying loose round the foot of the heap, flat on the ground.
 @export_range(0, 30) var strays := 6
 ## How far parts sink into what's beneath them (metres): settles them in.
 @export var settle := 0.04
 
 const PARTS_PATH := "res://world/junk/junk_parts.glb"
+const CORE_MATERIAL := "res://world/materials/dirt.tres"
 const SHADER := preload("res://world/junk/junk_metal.gdshader")
 const TEXTURES := ["res://world/junk/junk_parts_0.jpg", "res://world/junk/junk_parts_1.jpg",
 	"res://world/junk/junk_parts_2.jpg"]
@@ -44,10 +52,13 @@ const TEXTURES := ["res://world/junk/junk_parts_0.jpg", "res://world/junk/junk_p
 const CELL := 0.08
 ## Vertices sampled per part for the drop (enough to find where it rests).
 const SAMPLES := 400
-## Sliding: step (metres), and the steepest slope a part stays on (tan of
-## the angle of repose, about 38 degrees).
-const SLIDE_STEP := 0.2
-const REPOSE := 0.78
+## Slope of the core's sides (tan of the angle junk and earth stay at,
+## about 37 degrees).
+const REPOSE := 0.75
+## The parts on top add about this much to the core's height.
+const COVER := 0.5
+## How far above the core a part's underside may rest.
+const OUTLINE := 0.35
 ## Share of a part's points that must be clear of the heap beneath it.
 const SUPPORT := 0.9
 
@@ -98,7 +109,7 @@ func _build() -> void:
 	_load_kit()
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed
-	_grid_half = spread * 2.6 + 1.5
+	_grid_half = height / REPOSE + 3.0
 	_grid_n = int(ceil(_grid_half * 2.0 / CELL))
 	_grid = PackedFloat32Array()
 	_grid.resize(_grid_n * _grid_n)
@@ -140,17 +151,19 @@ func _build() -> void:
 	var parts := Node3D.new()
 	parts.name = "Parts"
 	add_child(parts)
+	if core > 0.0:
+		_build_core(rng, body)
 
+	# Dropped all over the core, evenly by area, then settled.
+	var reach := (height - COVER) * maxf(core, 0.3) / REPOSE + 0.4
 	for i in heap.size():
 		var p: Dictionary = heap[i]
-		# Big parts nearer the middle; the rest scattered wider.
-		var reach := spread * lerpf(0.55, 1.15, float(i) / maxf(1.0, heap.size() - 1.0))
-		var at := Vector2(rng.randfn(0.0, reach), rng.randfn(0.0, reach))
-		at = at.limit_length(spread * 2.2)
+		var ang := rng.randf() * TAU
+		var at := Vector2(cos(ang), sin(ang)) * reach * sqrt(rng.randf()) * spread
 		_drop(parts, body, p, _pose(rng, 0.4, 0.05 if i < heap.size() / 3 else 0.18), at)
 	for p: Dictionary in loose:
 		var ang := rng.randf() * TAU
-		var r := spread * rng.randf_range(1.6, 2.4)
+		var r := height / REPOSE + rng.randf_range(0.2, 1.2)
 		_drop(parts, body, p, _pose(rng, 0.12, 0.0), Vector2(cos(ang), sin(ang)) * r)
 
 
@@ -177,24 +190,19 @@ func _drop(parts: Node3D, body: StaticBody3D, p: Dictionary, basis: Basis, at: V
 	placed.resize(pts.size())
 	for k in pts.size():
 		placed[k] = b * pts[k]
-	# Slide down the heap while it's steeper than junk will stay on.
+	# A part caught up on others higher than the heap's outline (the core's
+	# shape, raised a little) would topple: roll it outward until it's
+	# under the outline, or on the ground.
+	var bottom := INF
+	for v in placed:
+		bottom = minf(bottom, v.y)
+	var out := at.normalized() if at.length() > 0.01 else Vector2.RIGHT
 	var rest := _rest_height(placed, at)
-	for step in 24:
-		var best := at
-		var best_rest := rest
-		for d in 8:
-			var ang := TAU * d / 8.0
-			var try := at + Vector2(cos(ang), sin(ang)) * SLIDE_STEP
-			if try.length() > spread * 3.0:
-				continue
-			var r := _rest_height(placed, try)
-			if r < best_rest:
-				best = try
-				best_rest = r
-		if rest - best_rest < SLIDE_STEP * REPOSE:
+	for step in 50:
+		if rest + bottom <= maxf(0.03, _outline(at.length())):
 			break
-		at = best
-		rest = best_rest
+		at += out * 0.12
+		rest = _rest_height(placed, at)
 	rest -= settle
 	var origin := Vector3(at.x, rest, at.y)
 	for v in placed:
@@ -228,6 +236,77 @@ func _rest_height(placed: PackedVector3Array, at: Vector2) -> float:
 		need[k] = _height(at.x + v.x, at.y + v.z) - v.y
 	need.sort()
 	return need[int((need.size() - 1) * SUPPORT)]
+
+
+## The buried core: a rough low mound (rings of points round the middle,
+## heights jittered), raised into the height grid so parts land on it.
+func _build_core(rng: RandomNumberGenerator, body: StaticBody3D) -> void:
+	const RINGS := 7
+	const AROUND := 18
+	var top := (height - COVER) * core
+	var radius := top / REPOSE + 0.4
+	var ring_pts: Array[PackedVector3Array] = []
+	var jitter := PackedFloat32Array()
+	for k in AROUND:
+		jitter.append(rng.randf_range(0.8, 1.2))
+	for i in RINGS + 1:
+		var t := float(i) / RINGS
+		var ring := PackedVector3Array()
+		for k in AROUND:
+			var a := TAU * k / AROUND
+			var r := radius * t * jitter[k] * (1.0 if i < RINGS else 1.0)
+			var h := top * pow(maxf(0.0, 1.0 - t * t), 0.7)
+			h = maxf(-0.05, h + (rng.randf_range(-0.12, 0.12) if 0 < i and i < RINGS else 0.0))
+			if i == RINGS:
+				h = -0.08
+			ring.append(Vector3(cos(a) * r, h, sin(a) * r))
+		ring_pts.append(ring)
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for i in RINGS:
+		for k in AROUND:
+			var k2 := (k + 1) % AROUND
+			var a := ring_pts[i][k]
+			var b := ring_pts[i][k2]
+			var c := ring_pts[i + 1][k]
+			var d := ring_pts[i + 1][k2]
+			# Clockwise seen from above (Godot's front faces).
+			st.add_vertex(a)
+			st.add_vertex(c)
+			st.add_vertex(b)
+			st.add_vertex(b)
+			st.add_vertex(c)
+			st.add_vertex(d)
+	st.generate_normals()
+	var mesh := st.commit()
+	var mi := MeshInstance3D.new()
+	mi.name = "Core"
+	mi.mesh = mesh
+	mi.material_override = load(CORE_MATERIAL)
+	add_child(mi)
+	var cs := CollisionShape3D.new()
+	cs.shape = mesh.create_trimesh_shape()
+	body.add_child(cs)
+	# Into the grid: sample the mound's surface.
+	var faces := mesh.get_faces()
+	for f in range(0, faces.size(), 3):
+		var a := faces[f]
+		var b := faces[f + 1]
+		var c := faces[f + 2]
+		for u in 11:
+			for v in 11 - u:
+				var w := 10 - u - v
+				var q := (a * u + b * v + c * w) / 10.0
+				_raise(q.x, q.z, q.y)
+
+
+## The heap's outline at `r` metres from the middle: the core's profile
+## raised by OUTLINE (the highest a part's underside may rest).
+func _outline(r: float) -> float:
+	var top := (height - COVER) * core
+	var radius := top / REPOSE + 0.4
+	var t := r / radius
+	return (top * pow(maxf(0.0, 1.0 - t * t), 0.7) if t < 1.0 else 0.0) + OUTLINE * (1.0 - smoothstep(0.8, 1.3, t))
 
 
 func _cell(x: float, z: float) -> int:

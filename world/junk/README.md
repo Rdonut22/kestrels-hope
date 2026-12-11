@@ -1,14 +1,18 @@
 # Junk piles
 
-`junk_pile.gd` (`JunkPile`) heaps machine parts into a rough mound: biggest
-parts first, each turned and tipped at random and dropped onto what's
-already there (a height grid), sliding down while the heap is steeper than
-about 38 degrees. Same seed, same heap. Parts lie loose round the foot
-too. Group `salvage_pile`. Placed in the crash site by
-`tools/build_scenes.gd` (JunkPile, JunkPileSmall, north of the hull).
+`junk_pile.gd` (`JunkPile`) builds a heap about `height` metres tall
+(1.8 = six feet): a buried core of torn-up earth (a rough mound,
+`core` x the height, in the crash site's dirt material), with parts
+dropped all over it, biggest first, each turned and tipped at random and
+coming to rest on what's already there (a height grid). A part caught up
+higher than the heap's outline (the core's shape, raised a little) rolls
+off outward, as it would topple. Parts lie loose round the foot too. Same
+seed, same heap. Group `salvage_pile`. Placed in the crash site by
+`tools/build_scenes.gd`: JunkPile (past the breach, 1.8 m), JunkPileNose
+(1.6 m) and JunkPileWing (1.4 m).
 
-Exported: `seed`, `count`, `spread` (metres), `part_scale`, `strays`,
-`settle`, `preview_in_editor`.
+Exported: `seed`, `height`, `core`, `count`, `spread`, `part_scale`,
+`strays`, `settle`, `preview_in_editor`.
 
 ## The parts (junk_parts.glb)
 

@@ -2,7 +2,7 @@ extends SceneTree
 
 ## Renders one junk pile (world/junk/junk_pile.gd) on a plain ground, from a
 ## few sides, for checking its shape. Run without --headless under xvfb-run:
-##   godot --path . -s tools/junk_pile_preview.gd -- <out_dir> [seed]
+##   godot --path . -s tools/junk_pile_preview.gd -- <out_dir> [seed] [property=value ...]
 
 var out := "user://junk_pile_preview/"
 var pile_seed := 1
@@ -46,16 +46,30 @@ func _run() -> void:
 	root.add_child(ground)
 	var pile: Node3D = (load("res://world/junk/junk_pile.gd") as GDScript).new()
 	pile.set("seed", pile_seed)
+	for kv in OS.get_cmdline_user_args().slice(2):
+		var kvs: PackedStringArray = kv.split("=")
+		pile.set(kvs[0], float(kvs[1]) if "." in kvs[1] else int(kvs[1]))
 	root.add_child(pile)
+	# A 1.8 m figure (about Gana's height) for scale, beside the heap.
+	var man := MeshInstance3D.new()
+	var cap := CapsuleMesh.new()
+	cap.radius = 0.25
+	cap.height = 1.8
+	man.mesh = cap
+	man.position = Vector3(3.6, 0.9, 1.2)
+	var mmat := StandardMaterial3D.new()
+	mmat.albedo_color = Color(0.85, 0.3, 0.2)
+	man.material_override = mmat
+	root.add_child(man)
 	var cam := Camera3D.new()
 	cam.fov = 55
 	root.add_child(cam)
 	cam.current = true
-	var views := [["front", Vector3(0, 2.2, 7.5)], ["side", Vector3(7.0, 1.6, -1.5)],
-		["high", Vector3(-3.5, 6.5, 4.5)], ["gana", Vector3(1.5, 1.7, 3.2)]]
+	var views := [["front", Vector3(0, 0.9, 10.0)], ["side", Vector3(9.0, 1.8, -1.5)],
+		["high", Vector3(-4.5, 8.0, 6.0)], ["gana", Vector3(2.0, 1.7, 4.5)]]
 	for v in views:
 		cam.global_position = v[1]
-		cam.look_at(Vector3(0, 0.5, 0), Vector3.UP)
+		cam.look_at(Vector3(0, 0.9 if v[0] == "front" else 0.5, 0), Vector3.UP)
 		for i in 8:
 			await process_frame
 		await RenderingServer.frame_post_draw
@@ -63,5 +77,12 @@ func _run() -> void:
 	var tris := 0
 	for mi: MeshInstance3D in pile.find_children("*", "MeshInstance3D", true, false):
 		tris += mi.mesh.get_faces().size() / 3
-	print("parts ", pile.get_node("Parts").get_child_count(), " tris ", tris)
+	var top := 0.0
+	var wide := 0.0
+	for mi: MeshInstance3D in pile.get_node("Parts").get_children():
+		var bb: AABB = mi.transform * mi.mesh.get_aabb()
+		top = maxf(top, bb.end.y)
+		if bb.end.y > 0.3:
+			wide = maxf(wide, maxf(maxf(absf(bb.position.x), absf(bb.end.x)), maxf(absf(bb.position.z), absf(bb.end.z))))
+	print("parts ", pile.get_node("Parts").get_child_count(), " tris ", tris, " height ", snappedf(top, 0.01), " m, radius ", snappedf(wide, 0.1), " m")
 	quit()
