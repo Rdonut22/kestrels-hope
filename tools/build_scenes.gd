@@ -3594,9 +3594,9 @@ func _build_crash_site() -> void:
 	# Junk piles round the wreck: parts strewn from the Kestrel and heaped
 	# up on mounds of torn-up earth (world/junk/junk_pile.gd), for
 	# salvaging. The biggest out past the breach (about six feet high),
-	# one beyond the nose and one by the port wing.
+	# one off the nose and one by the port wing.
 	for j in [["JunkPile", Vector3(12.0, GROUND_Y, -6.0), 1, 1.8, 44],
-			["JunkPileNose", Vector3(1.0, GROUND_Y, -22.0), 2, 1.6, 36],
+			["JunkPileNose", Vector3(8.5, GROUND_Y, -18.5), 2, 1.6, 36],
 			["JunkPileWing", Vector3(-16.0, GROUND_Y, 5.5), 3, 1.4, 30]]:
 		var pile := Node3D.new()
 		pile.name = j[0]
@@ -3673,15 +3673,12 @@ func _build_crash_site() -> void:
 		wcs.shape = ws
 		_add(wall, wcs, "Shape")
 
-	# Crash trail behind the ship: torn earth, snapped trees, logs.
+	# Crash trail behind the ship: torn earth, snapped trees, logs. The
+	# torn ground itself (the furrow and the gouge under the wreck) is the
+	# crash scar painted on the ground (_scar_map), not a mesh.
 	var trail := _add(site, Node3D.new(), "CrashTrail")
-	var dirt := MeshInstance3D.new()
-	var dp := PlaneMesh.new()
-	dp.size = Vector2(11, 75)
-	dirt.mesh = dp
-	dirt.material_override = mats["dirt"]
-	dirt.position = Vector3(-0.8, GROUND_Y + 0.02, 46.0)
-	_add(trail, dirt, "Furrow")
+	_apply_scar_map()
+	_scar_berms(trail, GROUND_Y)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 113
 	for i in 26:
@@ -3936,7 +3933,7 @@ func _build_crash_site() -> void:
 			p = Vector2(4.0, 0.0) + (_clear_edge(a) - Vector2(4.0, 0.0)) * sqrt(rng.randf())
 		else:
 			p = Vector2(rng.randf_range(-80, 80), rng.randf_range(-80, 80))
-		if _in_ship_zone(p, 0.5) or _in_trail(p) or p.distance_to(pond_c) < 4.6:
+		if _scar_dist(p) > -0.5 or p.distance_to(pond_c) < 4.6:
 			continue
 		var gh := rng.randf_range(0.6, 1.5)
 		var b := Basis(Vector3.UP, rng.randf() * TAU) * Basis(Vector3.RIGHT, rng.randf_range(-0.3, 0.3))
@@ -4988,8 +4985,12 @@ func _grass_map(pond_c: Vector2, rocks: Array, trunks: Array) -> ImageTexture:
 			var sunny := smoothstep(0.52, 0.66, sunny_gaps.get_noise_2dv(p) * 0.5 + 0.5)
 			dens = lerpf(dens, minf(dens, lerpf(0.05, 0.95, sunny)), far)
 			# Bare round the ship and its dirt, along the furrow, in the pond.
-			if _in_ship_zone(p, 1.5) or (absf(p.x + 0.8) < 7.5 and p.y > 6.0 and p.y < 88.0) or p.distance_to(pond_c) < 5.2:
+			if _scar_dist(p) > -0.8 or p.distance_to(pond_c) < 5.2:
 				dens = 0.0
+			# Coming back thin and short round the scar's edge.
+			var regrow := smoothstep(-0.8, -4.5, _scar_dist(p))
+			dens *= lerpf(0.35, 1.0, regrow)
+			tall *= lerpf(0.4, 1.0, regrow)
 			img.set_pixel(px, py, Color(dens, clampf(tall, 0.0, 1.0), 0.0))
 	# Away from the wreck, the ground round each trunk (roots, deep shade)
 	# is bare floor too.
@@ -5046,6 +5047,107 @@ func _clear_dist(p: Vector2) -> float:
 	var d := p - Vector2(4.0, 0.0)
 	var edge := _clear_edge(atan2(d.y, d.x)) - Vector2(4.0, 0.0)
 	return d.length() - edge.length()
+
+
+## The crash scar: the ground the Kestrel tore up, from the furrow where
+## she came down (+z) along her skid to past her nose (-z). Signed distance
+## in metres from its ragged edge (positive inside).
+var _scar_noise: FastNoiseLite
+
+
+func _scar_dist(p: Vector2) -> float:
+	if _scar_noise == null:
+		_scar_noise = FastNoiseLite.new()
+		_scar_noise.seed = 321
+		_scar_noise.frequency = 0.09
+	var x := p.x
+	var z := p.y
+	# Edges (x, north is +x): the furrow's, widening to the hull's (her
+	# nacelles, the port wing, the breach's spill on the north side).
+	var ship := smoothstep(20.0, 8.0, z)
+	var lo := lerpf(-7.4, -13.0, ship)
+	var hi := lerpf(5.8, 12.8, ship)
+	# The port wing dragged out a bulge.
+	lo -= 5.0 * smoothstep(5.0, 0.0, absf(z + 4.0) - 2.0) * ship
+	# Past the nose the gouge closes, rounded.
+	if z < -12.0:
+		var t := clampf((-12.0 - z) / 9.0, 0.0, 1.0)
+		var f := sqrt(1.0 - t * t)
+		var mid := (lo + hi) * 0.5
+		lo = mid + (lo - mid) * f
+		hi = mid + (hi - mid) * f
+	var d := minf(x - lo, hi - x)
+	if z < -21.0:
+		d = minf(d, -21.0 - z)
+	# The far end of the furrow fades out in the forest.
+	d = minf(d, 86.0 - z)
+	# Ragged: bites and tongues a couple of metres either way.
+	d += _scar_noise.get_noise_2d(x, z) * 2.2 + _scar_noise.get_noise_2d(x * 3.1, z * 3.1) * 0.7
+	return d
+
+
+## Paints the crash scar on the ground (the forest floor materials, see
+## world/forest_floor.gdshader): r = churned earth, g = scorch. Saved into
+## the ground and dirt materials.
+func _apply_scar_map() -> void:
+	const X0 := -30.0
+	const Z0 := -30.0
+	const SX := 60.0
+	const SZ := 125.0
+	const W := 128
+	const H := 256
+	var img := Image.create(W, H, false, Image.FORMAT_RGB8)
+	var burn := FastNoiseLite.new()
+	burn.seed = 88
+	burn.frequency = 0.12
+	for py in H:
+		for px in W:
+			var p := Vector2(X0 + (px + 0.5) / W * SX, Z0 + (py + 0.5) / H * SZ)
+			var d := _scar_dist(p)
+			var churn := smoothstep(-1.0, 1.0, d)
+			# Scorched under and right round the wreck, in patches, and
+			# where she first struck at the furrow's far end.
+			var hot := smoothstep(18.0, 6.0, p.y) + smoothstep(70.0, 80.0, p.y) * smoothstep(88.0, 82.0, p.y)
+			var scorch := churn * clampf(hot, 0.0, 1.0) * smoothstep(0.45, 0.75, burn.get_noise_2dv(p) * 0.5 + 0.5)
+			img.set_pixel(px, py, Color(churn, scorch, 0.0))
+	var tex := ImageTexture.create_from_image(img)
+	for name in ["ground", "dirt"]:
+		var m: ShaderMaterial = mats[name]
+		m.set_shader_parameter("scar_map", tex)
+		m.set_shader_parameter("scar_rect", Vector4(X0, Z0, SX, SZ))
+		ResourceSaver.save(m, m.resource_path)
+
+
+## Earth the hull shoved aside as she skidded: berms along both sides of the
+## gouge and a bow wave heaped up ahead of her nose.
+func _scar_berms(parent: Node, ground_y: float) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 512
+	var keep_clear := [Vector2(9.5, 4.6), Vector2(12.0, -6.0), Vector2(8.5, -18.5), Vector2(-16.0, 5.5)]
+	var spots: Array = []
+	for i in 9:
+		spots.append([Vector2(rng.randf_range(10.8, 12.4), lerpf(-13.0, 15.0, (i + rng.randf()) / 9.0)), 1.0])
+		spots.append([Vector2(rng.randf_range(-13.5, -12.0), lerpf(-12.0, 15.0, (i + rng.randf()) / 9.0)), 1.0])
+	# The port wing's bulge.
+	for i in 3:
+		spots.append([Vector2(rng.randf_range(-19.5, -18.0), lerpf(-8.0, 0.5, (i + rng.randf()) / 3.0)), 0.9])
+	# Bow wave: an arc of heaped earth ahead of the nose, the biggest berms.
+	for i in 7:
+		var a := lerpf(-1.1, 1.1, (i + rng.randf_range(0.2, 0.8)) / 7.0)
+		spots.append([Vector2(-0.5 + sin(a) * 9.0, -19.5 - cos(a) * 3.0), 1.5])
+	var n := 0
+	for sp in spots:
+		var c: Vector2 = sp[0]
+		var big: float = sp[1]
+		var skip := false
+		for k: Vector2 in keep_clear:
+			if c.distance_to(k) < 4.0:
+				skip = true
+		if skip:
+			continue
+		var size := Vector3(rng.randf_range(2.2, 3.6), rng.randf_range(0.5, 1.0) * big, rng.randf_range(3.0, 5.5)) * Vector3(big, 1.0, 1.0)
+		_blob(parent, "ScarBerm%d" % n, Vector3(c.x, ground_y - 0.1, c.y), size, "dirt", rng.randf_range(-0.35, 0.35))
+		n += 1
 
 
 func _in_ship_zone(p: Vector2, margin: float) -> bool:

@@ -41,6 +41,18 @@ uniform vec3 world_tint : source_color = vec3(1.0);
 // in the grass's own colours, with the same wind waves rolling across it, so
 // the meadow carries on past where the blades are drawn. Two fields (a: the
 // crash site's, b: the east forest's).
+// The Kestrel's crash scar (tools/build_scenes.gd _scar_map): r = churned
+// earth, g = scorch, over scar_rect = x, z of the map's corner and its size
+// in metres (x, z). Dark torn soil gouged along the skid (+z to -z), clods
+// and turned-over turf, burnt in patches.
+group_uniforms crash_scar;
+uniform sampler2D scar_map : filter_linear, repeat_disable;
+uniform vec4 scar_rect = vec4(0.0);
+uniform vec3 scar_soil : source_color = vec3(0.2, 0.14, 0.1);
+uniform vec3 scar_soil_light : source_color = vec3(0.36, 0.26, 0.17);
+uniform vec3 scar_burn : source_color = vec3(0.07, 0.06, 0.05);
+group_uniforms;
+
 group_uniforms grass_cover;
 uniform sampler2D grass_map_a : filter_linear, repeat_disable;
 uniform vec4 grass_rect_a = vec4(0.0);
@@ -156,6 +168,35 @@ void fragment() {
 	float sheer = 1.0 - smoothstep(0.35, 0.6, abs(face.y));
 	vec3 stone = vec3(0.3, 0.28, 0.25) * (0.75 + 0.5 * h) * (0.85 + 0.3 * m1);
 	col = mix(col, stone, sheer * cliff_rock);
+
+	// ---- Crash scar ----
+	if (scar_rect.z > 0.0) {
+		vec2 u = (p - scar_rect.xy) / scar_rect.zw;
+		if (all(greaterThan(u, vec2(0.0))) && all(lessThan(u, vec2(1.0)))) {
+			vec2 sc = texture(scar_map, u).rg;
+			// Ragged edge: torn turf, clods thrown out.
+			float rag = noise(p * 1.3 + 41.0) * 0.6 + noise(p * 4.1 + 9.0) * 0.4;
+			float churn = smoothstep(0.35, 0.65, sc.r + (rag - 0.5) * 0.55);
+			if (churn > 0.0) {
+				// Gouges along the skid: long grooves (stretched along z),
+				// ridges of pushed soil between them.
+				float groove = noise(vec2(p.x * 2.2, p.y * 0.09)) * 0.65 + noise(vec2(p.x * 6.0 + 3.0, p.y * 0.25)) * 0.35;
+				float lumps = noise(p * 2.6 + 13.0) * 0.6 + noise(p * 7.5) * 0.4;
+				vec3 soil = mix(scar_soil, scar_soil_light, smoothstep(0.3, 0.8, groove * 0.6 + lumps * 0.4));
+				soil *= 0.8 + 0.35 * h;
+				// A little of the floor's twigs and leaves still mixed in.
+				soil = mix(soil, col * vec3(0.7, 0.62, 0.55), 0.18 * smoothstep(0.5, 0.8, lumps));
+				// Burnt in patches.
+				float burn = smoothstep(0.3, 0.7, sc.g * (0.6 + 0.8 * noise(p * 0.6 + 5.0)));
+				soil = mix(soil, scar_burn * (0.8 + 0.5 * lumps), burn);
+				col = mix(col, soil, churn);
+				// Rougher relief: the grooves tilt the surface across the skid.
+				float gx = noise(vec2((p.x + 0.05) * 2.2, p.y * 0.09)) - noise(vec2((p.x - 0.05) * 2.2, p.y * 0.09));
+				wn = normalize(mix(wn, normalize(wn + vec3(-gx * 4.0, 0.0, 0.0)), churn * 0.6));
+				r = mix(r, 0.95, churn);
+			}
+		}
+	}
 
 	// ---- Grass cover ----
 	vec2 g = vec2(0.0);
