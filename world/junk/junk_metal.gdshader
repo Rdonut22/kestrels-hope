@@ -16,7 +16,7 @@ uniform float ground_y = 0.0;
 uniform vec3 dirt_color : source_color = vec3(0.30, 0.22, 0.15);
 uniform float dirt_height = 0.35;
 uniform vec3 rust_color : source_color = vec3(0.42, 0.2, 0.09);
-uniform float rust = 0.3;
+uniform float rust = 0.2;
 uniform vec3 dust_color : source_color = vec3(0.4, 0.36, 0.27);
 uniform float dust = 0.4;
 // Overall darkening of the kit's bright, clean metal.
@@ -62,9 +62,9 @@ void fragment() {
 	vec3 col = mix(base, vec3(grey), 0.25) * dull;
 
 	// Rust and grime in patches, heavier in the crevices (dark texels).
-	float n = fbm(world_pos * 3.5);
+	float n = fbm(world_pos * 6.0);
 	float crevice = 1.0 - smoothstep(0.08, 0.35, grey);
-	float r = smoothstep(0.55, 0.8, n + crevice * 0.25) * rust;
+	float r = smoothstep(0.6, 0.85, n + crevice * 0.3) * rust;
 	col = mix(col, rust_color * (0.7 + 0.6 * noise(world_pos * 9.0)), r);
 	metal *= 1.0 - r;
 	rough = mix(rough, 0.95, r);
