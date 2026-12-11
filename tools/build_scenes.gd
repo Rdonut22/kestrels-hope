@@ -646,8 +646,9 @@ func _build_ship() -> void:
 	_glass(shower_glass, "Front", Vector3(-5.6, 1.1, -3.4), Vector3(0.8, 2.2, 0.04))
 
 	var eng := _furniture("EngineeringFurniture")
-	_box(eng, "Workbench", Vector3(-6.3, 0, -0.4), Vector3(-5.6, 0.9, 2.6), "metal_dark")
-	_box(eng, "ToolWall", Vector3(-6.3, 1.2, -0.4), Vector3(-6.22, 2.2, 2.6), "trim")
+	# The workbench (and the tool wall it had) is the user's repair bench
+	# model, with its own pegboard of tools: see _repair_bench().
+	_repair_bench()
 	_box(eng, "PowerPanel", Vector3(-5.6, 0.8, -1.3), Vector3(-4.3, 2.0, -1.2), "trim")
 	_box(eng, "Shelves", Vector3(-6.3, 0, 2.9), Vector3(-5.0, 2.0, 3.4), "trim")
 	_mesh_box(scene_root, "PowerPanelScreen", Vector3(-4.95, 1.4, -1.18), Vector3(1.0, 0.6, 0.02), "screen_cyan")
@@ -716,7 +717,8 @@ func _build_ship() -> void:
 		"You look tired. The ship doesn't judge.", 1.6)
 	_inspect(use, "Reactor", Vector3(2.85, 1.2, -6.0), "Check reactor",
 		"Limping along at 31%. It's been humming like that since the pirates hit us.", 1.4)
-	_interactable(use, "Workbench", "workbench", Vector3(-5.9, 1.0, 1.1), {"interact_range": 1.6})
+	# Just behind the repair bench's front edge (_repair_bench()).
+	_interactable(use, "Workbench", "workbench", Vector3(_bench_point(0, 0.3).x, 1.0, BENCH_Z), {"interact_range": 1.6})
 	_interactable(use, "PartsBarrel", "parts_barrel", Vector3(-3.4, 1.0, -0.5), {"interact_range": 1.5, "per_rummage": 3})
 	_inspect(use, "TurretControls", Vector3(-5.0, 1.0, 6.4), "Turret controls",
 		"Turret systems cold. Nothing to shoot at out here. Thankfully.", 1.8)
@@ -1637,7 +1639,8 @@ func _update_main() -> void:
 	var meki := CharacterBody3D.new()
 	meki.name = "Meki"
 	meki.set_script(load("res://characters/meki/meki.gd"))
-	meki.position = Vector3(-5.95, 1.1, 1.1)
+	# On the repair bench's work mat, in front of its screen (_repair_bench()).
+	meki.position = _bench_point(0.15, 0.12) + Vector3(0, 0.2, 0)
 	scene_root.add_child(meki)
 	meki.owner = scene_root
 	var power := Node.new()
@@ -2477,6 +2480,61 @@ func _bookshelf() -> void:
 		title.position = Vector3(d / 2.0 + 0.002, 0, 0)
 		_add(spine, title, "Title")
 	_interactable(scene_root, "BookshelfUse", "bookshelf", Vector3(2.95, 1.0, 4.2), {"interact_range": 1.6})
+
+
+# The user's repair bench (Meshy, decimated to 24k triangles by
+# tools/simplify_glb.py, textures 1024 px) against engineering's port wall,
+# where the box workbench stood: Meki lies on its work mat. The model faces
+# +Z, pegboard at the back; turned a quarter (+Z to +X) it faces into the
+# room, its length along Z. BENCH_SCALE puts its desk top (model y -0.122)
+# at 0.9 m, which makes it 2.9 m long, as the old bench was.
+const BENCH_PATH := "res://ship/models/repair_bench/repair_bench.glb"
+const BENCH_SCALE := 1.54
+const BENCH_HALF := Vector3(0.952, 0.706, 0.555)  # the model's half size
+const BENCH_TOP := -0.122                          # desk top, model y
+const BENCH_WALL_X := -6.3
+const BENCH_Z := 1.1                               # middle of its length
+
+
+## The bench's centre in the room.
+func _bench_centre() -> Vector3:
+	return Vector3(BENCH_WALL_X + BENCH_HALF.z * BENCH_SCALE + 0.01, BENCH_HALF.y * BENCH_SCALE, BENCH_Z)
+
+
+## A point on the bench given in model units (x along its length, left to
+## right seen from the front; z back to front), on the desk top.
+func _bench_point(mx: float, mz: float) -> Vector3:
+	var c := _bench_centre()
+	return Vector3(c.x + mz * BENCH_SCALE, (BENCH_TOP + BENCH_HALF.y) * BENCH_SCALE, c.z - mx * BENCH_SCALE)
+
+
+func _repair_bench() -> void:
+	var root := _add(scene_root, Node3D.new(), "RepairBench")
+	var bench: Node3D = (load(BENCH_PATH) as PackedScene).instantiate()
+	bench.scale = Vector3.ONE * BENCH_SCALE
+	bench.rotation.y = PI / 2.0
+	bench.position = _bench_centre()
+	_add(root, bench, "Model")
+	# Collision: the desk (pedestals and top) and the pegboard behind it.
+	var body := StaticBody3D.new()
+	_add(root, body, "Collision")
+	var s := BENCH_SCALE
+	var top_y := (BENCH_TOP + BENCH_HALF.y) * s
+	var desk_back := BENCH_WALL_X + (BENCH_HALF.z - 0.41) * s
+	var desk_front := BENCH_WALL_X + (BENCH_HALF.z + 0.51) * s
+	var shapes := {
+		"Desk": [Vector3(desk_back, 0, BENCH_Z - 0.91 * s), Vector3(desk_front, top_y, BENCH_Z + 0.91 * s)],
+		"Pegboard": [Vector3(BENCH_WALL_X, 0, BENCH_Z - 0.95 * s), Vector3(desk_back, BENCH_HALF.y * 2.0 * s, BENCH_Z + 0.95 * s)],
+	}
+	for nm in shapes:
+		var a: Vector3 = shapes[nm][0]
+		var b: Vector3 = shapes[nm][1]
+		var cs := CollisionShape3D.new()
+		var box := BoxShape3D.new()
+		box.size = b - a
+		cs.shape = box
+		cs.position = (a + b) / 2.0
+		_add(body, cs, nm)
 
 
 # Reactor column beside the cockpit door, in the galley corner.
