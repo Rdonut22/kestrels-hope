@@ -6,7 +6,7 @@ extends Control
 ## hides it. It hides with the rest of the HUD chrome (menus, the wrist
 ## computer) and wherever there's no map (in space).
 ##
-## The map texture (minimap_map.png) is drawn from the world map export
+## The map texture (minimap_map.png, 0.5 m per pixel) is drawn from the world map export
 ## (World_Map_Export/tools/topo_holo_map.py, "game" mode) and covers exactly
 ## MAP_X / MAP_Z: image up = north (+X), image right = east (+Z).
 
@@ -27,7 +27,7 @@ const PANEL := Vector2(250.0, 210.0)
 
 ## How far the map reaches from the centre to the side edges (metres);
 ## the top and bottom follow the panel's shape.
-@export var reach_m := 160.0
+@export var reach_m := 90.0
 @export var shown := true
 
 # The survey map's palette: a near-black warm ground, one glowing amber.
