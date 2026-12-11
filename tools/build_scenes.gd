@@ -3591,6 +3591,22 @@ func _build_crash_site() -> void:
 	R.add_child(bike)
 	bike.owner = R
 
+	# Junk piles out past the breach: parts strewn from the Kestrel and
+	# heaped up (world/junk/junk_pile.gd), for salvaging. A big heap and a
+	# smaller one, on the dirt north of the hull.
+	for j in [["JunkPile", Vector3(11.5, GROUND_Y, -5.5), 1, 30, 1.1, 6],
+			["JunkPileSmall", Vector3(11.8, GROUND_Y, -12.2), 2, 16, 0.75, 4]]:
+		var pile := Node3D.new()
+		pile.name = j[0]
+		pile.set_script(load("res://world/junk/junk_pile.gd"))
+		pile.position = j[1]
+		pile.set("seed", j[2])
+		pile.set("count", j[3])
+		pile.set("spread", j[4])
+		pile.set("strays", j[5])
+		R.add_child(pile)
+		pile.owner = R
+
 	# Player wakes up in the quarters, facing the hatch.
 	var player: Node3D = R.get_node("Player")
 	player.position = ship.transform * Vector3(-1.2, 1.1, -7.0)
