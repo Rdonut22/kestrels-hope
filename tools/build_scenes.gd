@@ -3594,10 +3594,10 @@ func _build_crash_site() -> void:
 	# Junk piles round the wreck: parts strewn from the Kestrel and heaped
 	# up on mounds of torn-up earth (world/junk/junk_pile.gd), for
 	# salvaging. The biggest out past the breach (about six feet high),
-	# one off the nose and one by the port wing.
+	# one off the nose and one on the port side by the nose.
 	for j in [["JunkPile", Vector3(12.0, GROUND_Y, -6.0), 1, 1.8, 44],
 			["JunkPileNose", Vector3(8.5, GROUND_Y, -18.5), 2, 1.6, 36],
-			["JunkPileWing", Vector3(-16.0, GROUND_Y, 5.5), 3, 1.4, 30]]:
+			["JunkPilePort", Vector3(-14.5, GROUND_Y, -13.5), 3, 1.4, 30]]:
 		var pile := Node3D.new()
 		pile.name = j[0]
 		pile.set_script(load("res://world/junk/junk_pile.gd"))
@@ -5064,11 +5064,11 @@ func _scar_dist(p: Vector2) -> float:
 	var z := p.y
 	# Edges (x, north is +x): the furrow's, widening to the hull's (her
 	# nacelles, the port wing, the breach's spill on the north side).
-	var ship := smoothstep(20.0, 8.0, z)
+	var ship := smoothstep(24.0, 13.0, z)
 	var lo := lerpf(-7.4, -13.0, ship)
 	var hi := lerpf(5.8, 12.8, ship)
 	# The port wing dragged out a bulge.
-	lo -= 5.0 * smoothstep(5.0, 0.0, absf(z + 4.0) - 2.0) * ship
+	lo -= 5.0 * smoothstep(3.0, 0.0, absf(z - 1.0) - 4.5) * ship
 	# Past the nose the gouge closes, rounded.
 	if z < -12.0:
 		var t := clampf((-12.0 - z) / 9.0, 0.0, 1.0)
@@ -5123,14 +5123,22 @@ func _apply_scar_map() -> void:
 func _scar_berms(parent: Node, ground_y: float) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 512
-	var keep_clear := [Vector2(9.5, 4.6), Vector2(12.0, -6.0), Vector2(8.5, -18.5), Vector2(-16.0, 5.5)]
+	var keep_clear := [Vector2(9.5, 4.6), Vector2(12.0, -6.0), Vector2(8.5, -18.5), Vector2(-14.5, -13.5)]
 	var spots: Array = []
+	# Along both sides (not where the nacelles and the port wing lie over
+	# the edge).
 	for i in 9:
-		spots.append([Vector2(rng.randf_range(10.8, 12.4), lerpf(-13.0, 15.0, (i + rng.randf()) / 9.0)), 1.0])
-		spots.append([Vector2(rng.randf_range(-13.5, -12.0), lerpf(-12.0, 15.0, (i + rng.randf()) / 9.0)), 1.0])
+		var zn := lerpf(-13.0, 15.0, (i + rng.randf()) / 9.0)
+		var zs := lerpf(-12.0, 15.0, (i + rng.randf()) / 9.0)
+		var xn := rng.randf_range(10.8, 12.4)
+		var xs := rng.randf_range(-13.5, -12.0)
+		if zn < 6.0:
+			spots.append([Vector2(xn, zn), 1.0])
+		if zs < -5.0 or zs > 8.0:
+			spots.append([Vector2(xs, zs), 1.0])
 	# The port wing's bulge.
 	for i in 3:
-		spots.append([Vector2(rng.randf_range(-19.5, -18.0), lerpf(-8.0, 0.5, (i + rng.randf()) / 3.0)), 0.9])
+		spots.append([Vector2(rng.randf_range(-19.5, -18.0), lerpf(-3.5, 6.0, (i + rng.randf()) / 3.0)), 0.9])
 	# Bow wave: an arc of heaped earth ahead of the nose, the biggest berms.
 	for i in 7:
 		var a := lerpf(-1.1, 1.1, (i + rng.randf_range(0.2, 0.8)) / 7.0)
