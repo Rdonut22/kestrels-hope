@@ -5,13 +5,17 @@ extends SceneTree
 ##   godot --path . -s tools/junk_shots.gd -- <out_dir> [hour] [settle_frames]
 ##
 ## Each view: [name, eye, look-at], crash-site coordinates (+x north, +z
-## east). The breach opens north at about (9, 0, 4.6).
+## east). The breach opens north at about (9, 0, 4.6); the piles are at
+## (12, -6), (8.5, -18.5) and (-14.5, -13.5); the furrow runs off to +z.
 
 const VIEWS := [
-	["from_breach", Vector3(9.5, 1.7, 3.5), Vector3(11.5, 0.3, -6.0)],
-	["close", Vector3(14.8, 1.6, -2.2), Vector3(11.5, 0.3, -6.8)],
-	["wide", Vector3(25.0, 5.0, -16.0), Vector3(6.0, 0.0, -3.0)],
-	["aerial", Vector3(21.0, 13.0, 4.0), Vector3(9.0, 0.0, -7.0)],
+	["from_breach", Vector3(9.5, 1.7, 3.5), Vector3(12.0, 0.6, -6.0)],
+	["pile_close", Vector3(16.5, 1.7, -1.5), Vector3(12.0, 0.8, -6.5)],
+	["nose", Vector3(13.0, 2.2, -27.0), Vector3(0.0, 0.0, -14.0)],
+	["port", Vector3(-22.0, 2.0, -22.0), Vector3(-10.0, 0.5, -6.0)],
+	["wide", Vector3(26.0, 6.0, -22.0), Vector3(2.0, 0.0, -2.0)],
+	["aerial", Vector3(2.0, 34.0, 28.0), Vector3(0.0, 0.0, -2.0)],
+	["trail", Vector3(-0.8, 3.0, 40.0), Vector3(-0.8, 0.0, 5.0)],
 ]
 
 var out := "user://junk_shots/"
