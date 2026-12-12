@@ -315,6 +315,13 @@ func _cockpit() -> void:
 	body.velocity = Vector3.ZERO
 	(_player.get("mesh") as Node3D).call("set_move", 0.0)
 	_player.process_mode = Node.PROCESS_MODE_DISABLED
+	# Meki floats round in front of him to talk, out of the camera's way.
+	if _meki:
+		var head := body.global_position + Vector3(0, 0.6, 0)
+		var ahead := -(_player.get("pivot") as Node3D).global_basis.z
+		ahead.y = 0
+		ahead = ahead.normalized()
+		_meki.call("hold_at", head + ahead * 1.3 + Vector3(0, 0.15, 0), head)
 	await _wait(0.3)
 	_beep()
 	await _say("meki", "Gana, we have very low fuel and the left turbine is badly damaged.", 1.0)
@@ -324,6 +331,8 @@ func _cockpit() -> void:
 	await _say("meki", "23 percent.", 1.4)
 	await _say("ganna", "And they say droids don't have empathy.", 1.2)
 	Game.state().set_flag("cockpit_briefed")
+	if _meki:
+		_meki.call("release")
 	_player.process_mode = Node.PROCESS_MODE_INHERIT
 	remove_from_group("cinematic")
 	queue_free()
