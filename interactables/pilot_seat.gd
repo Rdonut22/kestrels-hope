@@ -58,7 +58,7 @@ func _seat_eye() -> Vector3:
 
 
 func _seat_target() -> Vector3:
-	return global_position + Vector3(0.2, 1.0, -1.6)
+	return global_position + Vector3(0.3, 0.68, -1.6)
 
 
 func eye_position() -> Vector3:
@@ -107,13 +107,18 @@ func _process(delta: float) -> void:
 	var look := ""
 	var fwd := -cam.global_basis.z
 	var gs := Game.state()
-	var throttle_at: Vector3 = panel.lever_point(0)
-	if fwd.angle_to(throttle_at - cam.global_position) < LOOK_ANGLE:
-		if not gs.power_restored or panel.systems_on():
+	# Whichever usable lever is nearest the middle of the view.
+	var best := LOOK_ANGLE
+	if not gs.power_restored or panel.systems_on():
+		var a: float = fwd.angle_to(panel.lever_point(0) - cam.global_position)
+		if a < best:
+			best = a
 			look = "throttle"
-	else:
+	if gs.power_restored and not panel.systems_on():
 		var sys_at: Vector3 = (panel.lever_point(1) + panel.lever_point(2)) * 0.5
-		if gs.power_restored and not panel.systems_on() and fwd.angle_to(sys_at - cam.global_position) < LOOK_ANGLE:
+		var a: float = fwd.angle_to(sys_at - cam.global_position)
+		if a < best:
+			best = a
 			look = "systems"
 	# Not before Meki's cockpit talk, and never again once landed.
 	if (not gs.has_flag("cockpit_briefed") and gs.has_flag("opening_started")) or gs.has_flag("landing_started"):

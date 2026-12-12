@@ -193,7 +193,8 @@ func _wake() -> void:
 	await _say("ganna", "Another day drifting nowhere... maybe the corporation got my signal.", 1.4)
 	await _say("meki", "Morning, Gana. Ship diagnostics: turbine is badly damaged, fuel remains low at 12%.", 1.2)
 	await _say("ganna", "Wh... where are we?", 1.0)
-	await _say("meki", "We've been drifting off course for 43 days. I received a signal from this moon and was forced to stabilize the Kestrel in her orbit.", 1.4)
+	await _say("meki", "We've been drifting off course for 43 days.", 1.0)
+	await _say("meki", "I received a signal from this moon and was forced to stabilize the Kestrel in her orbit.", 1.4)
 	await _say("ganna", "...Moon?", 1.0)
 	await _say("meki", "See for yourself.", 1.2)
 
@@ -280,7 +281,7 @@ func _window() -> void:
 func _process(_delta: float) -> void:
 	if not _watching or _player.process_mode == Node.PROCESS_MODE_DISABLED:
 		return
-	if _hud and (_hud.is_busy() or _box.visible):
+	if (_hud and _hud.is_busy()) or _box.is_open():
 		return
 	var gs := Game.state()
 	var p := _ship.to_local((_player as Node3D).global_position)
@@ -316,7 +317,8 @@ func _cockpit() -> void:
 	_player.process_mode = Node.PROCESS_MODE_DISABLED
 	await _wait(0.3)
 	_beep()
-	await _say("meki", "Gana, we have very low fuel and the left turbine is badly damaged. We'll have to attempt a landing on this moon.", 1.4)
+	await _say("meki", "Gana, we have very low fuel and the left turbine is badly damaged.", 1.0)
+	await _say("meki", "We'll have to attempt a landing on this moon.", 1.2)
 	await _say("ganna", "What are the odds of survival?", 1.0)
 	await _wait(1.2)
 	await _say("meki", "23 percent.", 1.4)

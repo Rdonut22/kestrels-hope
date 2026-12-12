@@ -15,17 +15,20 @@ const WAKE := [
 	["ganna", "Another day drifting nowhere... maybe the corporation got my signal."],
 	["meki", "Morning, Gana. Ship diagnostics: turbine is badly damaged, fuel remains low at 12%."],
 	["ganna", "Wh... where are we?"],
-	["meki", "We've been drifting off course for 43 days. I received a signal from this moon and was forced to stabilize the Kestrel in her orbit."],
+	["meki", "We've been drifting off course for 43 days."],
+	["meki", "I received a signal from this moon and was forced to stabilize the Kestrel in her orbit."],
 	["ganna", "...Moon?"],
 	["meki", "See for yourself."],
 ]
 const BEACON := [
 	["beacon", "EMERGENCY BEACON. Sent 43 days ago."],
-	["ganna", "Mayday, this is the Kestrel. We've been attacked by pirates off our mining course near Aphelion. Requesting extraction."],
+	["ganna", "Mayday, this is the Kestrel."],
+	["ganna", "We've been attacked by pirates off our mining course near Aphelion. Requesting extraction."],
 	["beacon", "...No reply."],
 ]
 const COCKPIT := [
-	["meki", "Gana, we have very low fuel and the left turbine is badly damaged. We'll have to attempt a landing on this moon."],
+	["meki", "Gana, we have very low fuel and the left turbine is badly damaged."],
+	["meki", "We'll have to attempt a landing on this moon."],
 	["ganna", "What are the odds of survival?"],
 	["meki", "23 percent."],
 	["ganna", "And they say droids don't have empathy."],
@@ -304,12 +307,12 @@ func _run() -> void:
 		t += 0.1
 	Input.action_release("interact")
 	_check(gs.has_flag("landing_started"), "holding the throttle starts the landing")
-	_check(not gs.meki_online and gs.has_flag("meki_down"), "the crash knocks Meki out")
 	t = 0.0
 	while t < 15.0 and (current_scene == null or current_scene.scene_file_path != "res://crash_site.tscn"):
 		await create_timer(0.1).timeout
 		t += 0.1
 	_check(current_scene != null and current_scene.scene_file_path == "res://crash_site.tscn", "the crash site takes over")
+	_check(not gs.meki_online and gs.has_flag("meki_down"), "the crash knocks Meki out")
 	for what in _once:
 		if _once[what]:
 			_check(true, what)
@@ -317,18 +320,24 @@ func _run() -> void:
 	quit(1 if fails else 0)
 
 
-## Turn the seated camera to look at `at` (as the mouse would).
+## Turn the seated camera to look at `at` (as the mouse would, inside the
+## seat's look limits: player.gd clamps yaw to +-1.1, pitch -0.5..0.45).
 func _look_at(player: Node, at: Vector3) -> void:
 	var cam: Camera3D = player.get("_sit_cam")
-	var seat: Node3D = player.get("_seat")
-	var eye: Vector3 = seat.call("eye_position")
-	var base := Transform3D.IDENTITY.looking_at(seat.call("look_target") - eye, Vector3.UP)
-	var want := (at - eye).normalized()
-	var local := base.basis.inverse() * want
-	var yaw := atan2(-local.x, -local.z)
-	var pitch := asin(clampf(local.y, -1.0, 1.0))
-	player.set("_sit_look", Vector2(yaw, pitch))
+	var best := Vector2.ZERO
+	var best_a := INF
+	var yaw := -1.1
+	while yaw <= 1.1:
+		var pitch := -0.5
+		while pitch <= 0.45:
+			player.set("_sit_look", Vector2(yaw, pitch))
+			player.call("_aim_sit_cam")
+			var a := (-cam.global_basis.z).angle_to(at - cam.global_position)
+			if a < best_a:
+				best_a = a
+				best = Vector2(yaw, pitch)
+			pitch += 0.02
+		yaw += 0.02
+	player.set("_sit_look", best)
 	player.call("_aim_sit_cam")
-	var got := -cam.global_basis.z
-	_check_once("the levers are in reach of the seated mouse-look", got.angle_to(want) < deg_to_rad(8.0)
-		and absf(yaw) <= 1.1 and pitch >= -0.5 and pitch <= 0.45)
+	_check_once("the levers are in reach of the seated mouse-look", best_a < deg_to_rad(3.0))

@@ -7,7 +7,8 @@ extends Interactable
 
 const HEADER := "EMERGENCY BEACON. Sent 43 days ago."
 const TRANSMISSION := [
-	"Mayday, this is the Kestrel. We've been attacked by pirates off our mining course near Aphelion. Requesting extraction.",
+	"Mayday, this is the Kestrel.",
+	"We've been attacked by pirates off our mining course near Aphelion. Requesting extraction.",
 ]
 const NO_REPLY := "...No reply."
 
