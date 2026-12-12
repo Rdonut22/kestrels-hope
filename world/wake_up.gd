@@ -249,11 +249,14 @@ func _dust_burst() -> CPUParticles3D:
 	puff.radial_segments = 6
 	puff.rings = 3
 	var m := StandardMaterial3D.new()
-	m.albedo_color = Color(0.35, 0.28, 0.2, 0.7)
+	m.albedo_color = Color(0.3, 0.26, 0.22, 0.85)
 	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.disable_fog = true
 	puff.material = m
 	d.mesh = puff
+	d.amount = 90
+	d.lifetime = 4.0
 	return d
 
 
