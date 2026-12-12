@@ -18,7 +18,7 @@ extends Node
 ##
 ## Positions are in the ship's frame (ShipInterior: forward -Z, floor y 0).
 
-const MEKI_FLOOR := Vector3(3.95, 0.16, -10.55)
+const MEKI_FLOOR := Vector3(2.85, 0.16, -11.3)
 const MEKI_BENCH := Vector3(-5.95, 1.1, 1.1)
 ## Extra red lights where the ship has no emergency light of its own.
 const RED_LIGHTS := [Vector3(4.5, 2.4, 2.6), Vector3(4.0, 2.4, -4.6), Vector3(-0.15, 2.6, -2.8)]
@@ -32,7 +32,7 @@ const LEAKS := [[Vector3(3.7, 0.012, -9.0), 0.45, Color(0.08, 0.12, 0.07)],
 ## facing +X): it pivots on its front bottom edge.
 const SHELF_PIVOT := Vector3(2.78, 0.0, 4.2)
 const SHELF_TIP := -1.36   # radians about Z: falls forward onto the floor
-const LETTER_AT := Vector3(2.62, 0.015, 3.15)
+const LETTER_AT := Vector3(3.55, 0.015, 3.3)
 
 var _ship: Node3D
 var _meki: Node3D
@@ -320,6 +320,11 @@ func _tip_bookcase() -> void:
 	_ship.add_child(_shelf_pivot)
 	_shelf_pivot.position = SHELF_PIVOT
 	shelf.reparent(_shelf_pivot, true)
+	# Its books go down with it.
+	for n in ["ShelfBooks", "Book_time_machine", "Book_secret_garden"]:
+		var b := _ship.get_node_or_null(n) as Node3D
+		if b:
+			b.reparent(_shelf_pivot, true)
 	_shelf_pivot.rotation.z = SHELF_TIP
 	# Its books can't be read lying on its face.
 	_shelf_use = _ship.get_node_or_null("BookshelfUse")

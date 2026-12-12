@@ -43,7 +43,7 @@ const MEKI_DRIFT := Vector3(-3.4, 0.98, -7.2)
 ## The round window (QuartersWindow: centre x -0.4, y 1.5, wall z -9.6).
 const WINDOW_HOOK := Vector3(-0.4, 1.2, -9.25)
 const WINDOW_EYE := Vector3(-0.4, 1.56, -9.42)
-const WINDOW_LOOK := Vector3(-0.42, 1.25, -14.0)
+const WINDOW_LOOK := Vector3(-0.42, 0.05, -14.0)
 ## The quarters, for "has he left": x, z ranges.
 const QUARTERS_X := Vector2(-4.8, 1.9)
 const QUARTERS_Z := Vector2(-9.7, -5.85)

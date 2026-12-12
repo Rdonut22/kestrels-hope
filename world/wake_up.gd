@@ -17,18 +17,20 @@ extends Node
 const FLAG := "wake_after_crash"
 const CINEMATIC := "crash_cinematic"
 const FALL_HOUR := 15.5
-const WAKE_HOUR := 18.6
-## The fall, in crash-site coordinates (the wreck rests at the origin; the
-## furrow runs out along +Z, the way she came in).
-const FALL_FROM := Vector3(-60.0, 520.0, 1900.0)
-const FALL_MID := Vector3(-10.0, 160.0, 520.0)
+const WAKE_HOUR := 18.0
+## The fall, in crash-site coordinates: seen from the meadow out toward the
+## Gusts (the camera of tools/gusts_site_shots.gd "into_gusts"), the ship
+## crosses the sky far off and goes down behind the hills.
+const FALL_FROM := Vector3(260.0, 420.0, 1250.0)
+const FALL_MID := Vector3(20.0, 230.0, 980.0)
+const FALL_TO := Vector3(-240.0, 10.0, 780.0)
 const FALL_SECS := 7.5
-const WIDE_EYE := Vector3(-1150.0, 190.0, 760.0)
-const WIDE_LOOK := Vector3(-20.0, 140.0, 420.0)
+const WIDE_EYE := Vector3(0.0, 4.0, 70.0)
+const WIDE_LOOK := Vector3(-30.0, 60.0, 260.0)
 ## Gana in the crashed pilot seat (ship frame; the seat is at 3.3, -11.8).
 const SEAT_EYE := Vector3(3.3, 1.15, -11.75)
 const SEAT_LOOK := Vector3(3.5, 1.0, -13.4)
-const STAND_AT := Vector3(3.75, 1.0, -10.85)
+const STAND_AT := Vector3(3.75, 1.0, -10.6)
 
 var _story: Node
 
@@ -108,10 +110,11 @@ func _fall(black: ColorRect) -> void:
 	scene.add_child(speck)
 	var body := MeshInstance3D.new()
 	var bm := BoxMesh.new()
-	bm.size = Vector3(6.0, 3.0, 22.0)
+	bm.size = Vector3(5.0, 2.5, 16.0)
 	body.mesh = bm
 	var dark := StandardMaterial3D.new()
 	dark.albedo_color = Color(0.12, 0.11, 0.1)
+	dark.disable_fog = true
 	body.material_override = dark
 	speck.add_child(body)
 	var fire := OmniLight3D.new()
@@ -122,12 +125,13 @@ func _fall(black: ColorRect) -> void:
 	speck.add_child(fire)
 	var glow := MeshInstance3D.new()
 	var gm := SphereMesh.new()
-	gm.radius = 4.5
-	gm.height = 9.0
+	gm.radius = 6.0
+	gm.height = 12.0
 	glow.mesh = gm
 	var hot := StandardMaterial3D.new()
 	hot.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	hot.albedo_color = Color(1.0, 0.6, 0.25)
+	hot.albedo_color = Color(1.0, 0.75, 0.4)
+	hot.disable_fog = true
 	glow.material_override = hot
 	glow.position = Vector3(0, 0, -11)
 	speck.add_child(glow)
@@ -161,10 +165,10 @@ func _fall(black: ColorRect) -> void:
 	flash.light_energy = 16.0
 	flash.omni_range = 120.0
 	scene.add_child(flash)
-	flash.global_position = Vector3(0, 12, 0)
+	flash.global_position = FALL_TO + Vector3(0, 30, 0)
 	var dust := _dust_burst()
 	scene.add_child(dust)
-	dust.global_position = Vector3(0, 4, 8)
+	dust.global_position = FALL_TO + Vector3(0, 10, 0)
 	dust.emitting = true
 	var boom := _sound("res://audio/sfx/crash_impact.ogg", -2.0)
 	boom.play()
@@ -181,10 +185,10 @@ func _fall(black: ColorRect) -> void:
 		wreck.visible = true
 
 
-## Along a curve from high in the sky down to the wreck.
+## Along a curve from high in the sky down behind the hills.
 func _fall_point(k: float) -> Vector3:
 	var a := FALL_FROM.lerp(FALL_MID, k)
-	var b := FALL_MID.lerp(Vector3.ZERO, k)
+	var b := FALL_MID.lerp(FALL_TO, k)
 	return a.lerp(b, k)
 
 
@@ -198,8 +202,8 @@ func _smoke_trail() -> CPUParticles3D:
 	s.initial_velocity_min = 0.5
 	s.initial_velocity_max = 2.0
 	s.gravity = Vector3(0, 0.6, 0)
-	s.scale_amount_min = 6.0
-	s.scale_amount_max = 12.0
+	s.scale_amount_min = 12.0
+	s.scale_amount_max = 24.0
 	var curve := Curve.new()
 	curve.add_point(Vector2(0, 0.4))
 	curve.add_point(Vector2(1, 1.6))
@@ -210,15 +214,16 @@ func _smoke_trail() -> CPUParticles3D:
 	puff.radial_segments = 6
 	puff.rings = 3
 	var m := StandardMaterial3D.new()
-	m.albedo_color = Color(0.22, 0.21, 0.2, 0.55)
+	m.albedo_color = Color(1, 1, 1, 1)
 	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	m.vertex_color_use_as_albedo = true
+	m.disable_fog = true
 	puff.material = m
 	s.mesh = puff
 	var ramp := Gradient.new()
-	ramp.set_color(0, Color(0.35, 0.3, 0.26, 0.8))
-	ramp.set_color(1, Color(0.4, 0.4, 0.42, 0.0))
+	ramp.set_color(0, Color(0.18, 0.16, 0.15, 0.9))
+	ramp.set_color(1, Color(0.42, 0.42, 0.44, 0.0))
 	s.color_ramp = ramp
 	s.emitting = true
 	return s
@@ -233,11 +238,11 @@ func _dust_burst() -> CPUParticles3D:
 	d.local_coords = false
 	d.direction = Vector3.UP
 	d.spread = 50.0
-	d.initial_velocity_min = 8.0
-	d.initial_velocity_max = 22.0
+	d.initial_velocity_min = 20.0
+	d.initial_velocity_max = 50.0
 	d.gravity = Vector3(0, -6, 0)
-	d.scale_amount_min = 4.0
-	d.scale_amount_max = 9.0
+	d.scale_amount_min = 14.0
+	d.scale_amount_max = 28.0
 	var puff := SphereMesh.new()
 	puff.radius = 0.5
 	puff.height = 1.0
@@ -285,7 +290,7 @@ func _wake(black: ColorRect) -> void:
 	var eye := ship.to_global(SEAT_EYE)
 	var meki_at: Vector3 = _story.call("meki_floor")
 	if meki_at == Vector3.ZERO:
-		meki_at = ship.to_global(Vector3(3.95, 0.16, -10.55))
+		meki_at = ship.to_global(Vector3(2.85, 0.16, -11.3))
 	var slump := Transform3D(Basis.looking_at(meki_at - (eye + Vector3(0, -0.2, 0)), Vector3.UP), eye + Vector3(0, -0.2, 0))
 	slump = slump.rotated_local(Vector3.BACK, deg_to_rad(-24.0))
 	var up := Transform3D(Basis.looking_at(ship.to_global(SEAT_LOOK) - eye, Vector3.UP), eye)

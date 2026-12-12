@@ -25,6 +25,9 @@ uniform float haze = 0.0;
 uniform vec3 haze_color : source_color = vec3(0.62, 0.74, 0.82);
 uniform float haze_near = 150.0;
 uniform float haze_far = 2500.0;
+// Below 1, the scene's ambient light counts for less (the night side goes
+// dark) while direct sunlight stays the same.
+uniform float ambient_scale = 1.0;
 
 varying vec3 opos;
 
@@ -77,7 +80,7 @@ void fragment() {
 	// Hazy blue toward the limb, like Earth from orbit.
 	col = mix(col, vec3(0.62, 0.85, 1.0), pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 6.0) * 0.6);
 	float hz = haze * smoothstep(haze_near, haze_far, length(VERTEX));
-	ALBEDO = col * (1.0 - hz);
+	ALBEDO = col * (1.0 - hz) * ambient_scale;
 	EMISSION = haze_color * hz;
 	ROUGHNESS = 1.0;
 	SPECULAR = 0.0;
@@ -86,5 +89,5 @@ void fragment() {
 void light() {
 	float d = dot(NORMAL, LIGHT);
 	float lit = d > 0.2 ? 1.0 : (d > 0.0 ? 0.75 : (d > -0.12 ? 0.35 : 0.0));
-	DIFFUSE_LIGHT += mix(night_tint / max(ALBEDO, vec3(0.01)), vec3(1.0), lit) * lit * LIGHT_COLOR * ATTENUATION / PI + night_tint * (1.0 - lit);
+	DIFFUSE_LIGHT += (mix(night_tint / max(ALBEDO, vec3(0.01)), vec3(1.0), lit) * lit * LIGHT_COLOR * ATTENUATION / PI + night_tint * (1.0 - lit)) / ambient_scale;
 }
