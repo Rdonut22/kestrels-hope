@@ -11,15 +11,21 @@ func get_prompt() -> String:
 
 func interact(_player: Node) -> void:
 	get_parent().call("_play", "res://audio/sfx/beep.ogg")
+	var landed: bool = Game.state().has_flag("landing_started")
 	hud().open_screen("MEKI  //  SHIP LINK", [
-		{"title": "How are you feeling?", "body": "New capacitor, warm seams. I feel... [i]welded[/i].\n\nThank you, Gana. I didn't think anyone was coming."},
+		{"title": "How are you feeling?", "body": _feeling()},
 		{"title": "Ship status", "body": _status()},
-		{"title": "What happened to us?", "body": "Pirates, near Aphelion. Forty-three days ago now.\n\nThey hit the reactor and a surge went straight through my core. I've been dark ever since.\n\nYou've been out here alone this whole time?"},
-		{"title": "Where are we?", "body": "Drifting in high orbit over a world that isn't on any chart I have.\n\nThere's something on the surface, too. A faint signal, very regular. I'm keeping an ear on it."},
+		{"title": "What happened to us?", "body": "Pirates, off our mining course near Aphelion. Forty-three days ago now.\n\nThe beacon's been calling ever since. Nobody's answered."},
+		{"title": "Where are we?", "body": "On the surface of the moon. The one that was sending that signal." if landed else "In orbit over a moon that isn't on any chart I have. I picked up a signal from it and parked us here."},
 		{"title": "What should I do now?", "body": _next_step()},
-		{"title": "Hale's file", "body": _hale_file()},
 		{"title": "Tell me about yourself", "body": "Meki. Maintenance, Engineering and Kinetic Interface. Hale said it stood for something sillier.\n\nI'm the ship's hands and its voice. If the Kestrel needs telling something, I'm the one who tells it."},
 	])
+
+
+func _feeling() -> String:
+	if Game.state().has_flag("meki_repaired"):
+		return "New capacitor, warm seams. I feel... [i]welded[/i].\n\nThank you, Gana."
+	return "Running. Which, out here, counts as a good day."
 
 
 func _status() -> String:
@@ -37,13 +43,12 @@ func _status() -> String:
 
 func _next_step() -> String:
 	var gs := Game.state()
+	if gs.has_flag("landing_started"):
+		return "We're down, and we're breathing. One thing at a time."
+	if not gs.has_flag("cockpit_briefed"):
+		return "The cockpit. We need to talk about where we go from here."
 	if not gs.power_restored:
-		return "The power junction in engineering, next to the power panel. I'll jack in and we'll route the backup cell around the damage.\n\nYou do the routing. I'll do the worrying."
-	if not gs.has_flag("hud_all_seen"):
-		return "The cockpit's awake now. Flip the switches and check every screen on the glass."
-	return "Everything that can be fixed from up here is fixed.\n\nThere's the landing option on nav, when you're ready. No rush. I'll be right here."
-
-
-func _hale_file() -> String:
-	var pct := int(Game.state().hale_file)
-	return "HALE_PRIVATE.LOG\n\nStill rebuilding it, block by block. %d%% so far.\n\nI don't know what's in it, Gana. He locked it to both of us." % pct
+		if gs.has_flag("meki_waiting"):
+			return "Engineering. I'll jack into the power junction and you route the backup cell around the damage."
+		return "Take the pilot seat and try the throttle."
+	return "Back in the cockpit: turn everything on, then the throttle. I'll be right behind you."

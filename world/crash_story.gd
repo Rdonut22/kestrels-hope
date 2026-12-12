@@ -1,0 +1,389 @@
+extends Node
+
+## The crashed ship right after the landing (crash_site.tscn), for the new
+## act one opening. Added at runtime by world/wake_up.gd, so the generated
+## scenes stay untouched. Only for a game that landed this way (flag
+## "meki_down", set by interactables/pilot_seat.gd); older saves are left as
+## they were.
+##
+## - Meki: dark on the cockpit floor ("meki_down") -> carried to the
+##   engineering workbench ("meki_on_bench") -> repaired there
+##   (interactables/workbench.gd, Meki.boot) -> awake ("meki_repaired").
+## - Until he's repaired the ship runs on red backup lighting: the normal
+##   lights go out, the emergency lights pulse, wires hang sparking and
+##   fluids leak.
+## - In the lounge the bookcase lies tipped over, and Hale's note is on the
+##   floor in front of it. Once it's been read the bookcase can be stood
+##   back up (so its books can be read again).
+##
+## Positions are in the ship's frame (ShipInterior: forward -Z, floor y 0).
+
+const MEKI_FLOOR := Vector3(3.95, 0.16, -10.55)
+const MEKI_BENCH := Vector3(-5.95, 1.1, 1.1)
+## Extra red lights where the ship has no emergency light of its own.
+const RED_LIGHTS := [Vector3(4.5, 2.4, 2.6), Vector3(4.0, 2.4, -4.6), Vector3(-0.15, 2.6, -2.8)]
+## Hanging wires: [top, length]. The end sparks now and then.
+const WIRES := [[Vector3(4.55, 2.62, -9.2), 1.05], [Vector3(0.45, 2.78, -2.6), 0.9], [Vector3(-3.7, 2.7, 0.2), 0.8]]
+## Leaks: [puddle centre, radius, colour]. A drip falls into each.
+const LEAKS := [[Vector3(3.7, 0.012, -9.0), 0.45, Color(0.08, 0.12, 0.07)],
+	[Vector3(0.6, 0.012, -2.2), 0.6, Color(0.05, 0.05, 0.06)],
+	[Vector3(-3.9, 0.012, 0.6), 0.5, Color(0.1, 0.07, 0.04)]]
+## The bookcase (CSG, against the lounge wall at x 2.4, z 3.55..4.85,
+## facing +X): it pivots on its front bottom edge.
+const SHELF_PIVOT := Vector3(2.78, 0.0, 4.2)
+const SHELF_TIP := -1.36   # radians about Z: falls forward onto the floor
+const LETTER_AT := Vector3(2.62, 0.015, 3.15)
+
+var _ship: Node3D
+var _meki: Node3D
+var _lights := {}   # Light3D -> [energy, colour]
+var _emergency: Array[Light3D] = []
+var _red: Array[OmniLight3D] = []
+var _damage: Node3D
+var _shelf_pivot: Node3D
+var _shelf_use: Node
+var _right_hook: Node3D
+
+
+func _ready() -> void:
+	_setup.call_deferred()
+
+
+func _setup() -> void:
+	_ship = get_tree().current_scene.get_node_or_null("Ship/ShipInterior") as Node3D
+	var gs := Game.state()
+	if _ship == null or not gs.has_flag("meki_down"):
+		return
+	_setup_meki()
+	if not gs.has_flag("meki_repaired"):
+		_backup_lighting(true)
+		_add_damage()
+		gs.flag_set.connect(_on_flag)
+	if not gs.has_flag("bookcase_righted"):
+		_tip_bookcase()
+	_add_letter()
+
+
+func _on_flag(flag: String) -> void:
+	if flag == "meki_repaired":
+		_backup_lighting(false)
+		if _damage:
+			_damage.queue_free()
+
+
+# ---------- Meki ----------
+
+func _setup_meki() -> void:
+	var gs := Game.state()
+	_meki = CharacterBody3D.new()
+	_meki.name = "Meki"
+	_meki.set_script(load("res://characters/meki/meki.gd"))
+	get_tree().current_scene.add_child(_meki)
+	if gs.meki_online:
+		# Repaired: floating about near Gana.
+		var player := get_tree().current_scene.get_node_or_null("Player") as Node3D
+		if player:
+			_meki.global_position = player.global_position + Vector3(0.6, 0.8, 0.0)
+		return
+	if gs.has_flag("meki_on_bench"):
+		_meki.global_position = _ship.to_global(MEKI_BENCH)
+		return
+	_meki.global_position = _ship.to_global(MEKI_FLOOR)
+	_meki.call("knock_out")
+	var carry := Node3D.new()
+	carry.set_script(load("res://interactables/meki_carry.gd"))
+	carry.set("interact_range", 1.6)
+	_meki.add_child(carry)
+	carry.connect("carried", func() -> void:
+		Game.state().set_flag("meki_on_bench")
+		_meki.global_position = _ship.to_global(MEKI_BENCH)
+		# Slumped on the bench, as the repair expects.
+		var model: Node3D = _meki.get("_model")
+		model.rotation = Vector3(0.35, 0.4, 0.75)
+		carry.remove_from_group("interactables")
+		carry.set_process(false)
+		get_tree().create_timer(3.0).timeout.connect(carry.queue_free))
+
+
+## Where Meki lies (the wake-up looks at him).
+func meki_floor() -> Vector3:
+	return _ship.to_global(MEKI_FLOOR) if _ship else Vector3.ZERO
+
+
+# ---------- red backup lighting ----------
+
+func _backup_lighting(on: bool) -> void:
+	if on:
+		for l: Light3D in _ship.find_children("*", "Light3D", true, false):
+			if l.name.begins_with("Emergency"):
+				_emergency.append(l)
+				l.light_energy = 1.1
+				continue
+			_lights[l] = [l.light_energy, l.light_color]
+			l.light_energy = 0.0
+		for p in RED_LIGHTS:
+			var r := OmniLight3D.new()
+			r.light_color = Color(1.0, 0.16, 0.1)
+			r.light_energy = 0.8
+			r.omni_range = 4.5
+			r.shadow_enabled = false
+			_ship.add_child(r)
+			r.position = p
+			_red.append(r)
+		return
+	for l: Light3D in _lights:
+		if is_instance_valid(l):
+			l.light_energy = _lights[l][0]
+			l.light_color = _lights[l][1]
+	_lights.clear()
+	for l in _emergency:
+		if is_instance_valid(l):
+			l.light_energy = 0.7
+	_emergency.clear()
+	for r in _red:
+		r.queue_free()
+	_red.clear()
+
+
+func _process(_delta: float) -> void:
+	if _emergency.is_empty() and _red.is_empty():
+		return
+	# A slow pulse, with the odd stutter.
+	var t := Time.get_ticks_msec() * 0.001
+	var k := 0.75 + 0.25 * sin(t * 1.6)
+	if fmod(t, 7.3) < 0.12:
+		k *= 0.3
+	for l in _emergency:
+		l.light_energy = 1.1 * k
+	for r in _red:
+		r.light_energy = 0.8 * k
+
+
+# ---------- wires and leaks ----------
+
+func _add_damage() -> void:
+	_damage = Node3D.new()
+	_damage.name = "CrashDamage"
+	_ship.add_child(_damage)
+	var cable := StandardMaterial3D.new()
+	cable.albedo_color = Color(0.05, 0.05, 0.05)
+	cable.roughness = 0.6
+	var copper := StandardMaterial3D.new()
+	copper.albedo_color = Color(0.7, 0.4, 0.2)
+	copper.metallic = 0.9
+	copper.roughness = 0.35
+	var colours := [Color(0.6, 0.1, 0.08), Color(0.75, 0.6, 0.1), Color(0.1, 0.25, 0.6)]
+	for w in WIRES:
+		var top: Vector3 = w[0]
+		var length: float = w[1]
+		for i in 3:
+			var m := cable.duplicate() as StandardMaterial3D
+			m.albedo_color = colours[i] * 0.6
+			var off := Vector3(cos(i * 2.1), 0, sin(i * 2.1)) * 0.025
+			var len_i := length * (0.85 + 0.1 * i)
+			var tube := MeshInstance3D.new()
+			var cm := CylinderMesh.new()
+			cm.top_radius = 0.011
+			cm.bottom_radius = 0.011
+			cm.height = len_i
+			cm.radial_segments = 5
+			cm.rings = 1
+			tube.mesh = cm
+			tube.material_override = m
+			tube.position = top + off + Vector3(0, -len_i / 2.0, 0)
+			tube.rotation = Vector3(0.12 * (i - 1), 0, 0.1 * (1 - i))
+			_damage.add_child(tube)
+			var tip := MeshInstance3D.new()
+			var tm := CylinderMesh.new()
+			tm.top_radius = 0.006
+			tm.bottom_radius = 0.004
+			tm.height = 0.04
+			tm.radial_segments = 4
+			tip.mesh = tm
+			tip.material_override = copper
+			tip.position = tube.position + tube.basis * Vector3(0, -len_i / 2.0 - 0.02, 0)
+			_damage.add_child(tip)
+		_add_sparks(top + Vector3(0, -length, 0))
+	for l in LEAKS:
+		_add_leak(l[0], l[1], l[2])
+
+
+func _add_sparks(at: Vector3) -> void:
+	var sparks := CPUParticles3D.new()
+	sparks.amount = 14
+	sparks.lifetime = 0.5
+	sparks.explosiveness = 0.95
+	sparks.direction = Vector3.DOWN
+	sparks.spread = 60.0
+	sparks.initial_velocity_min = 0.6
+	sparks.initial_velocity_max = 1.6
+	sparks.gravity = Vector3(0, -6, 0)
+	sparks.scale_amount_min = 0.008
+	sparks.scale_amount_max = 0.016
+	var dot := SphereMesh.new()
+	dot.radius = 0.5
+	dot.height = 1.0
+	dot.radial_segments = 4
+	dot.rings = 2
+	var hot := StandardMaterial3D.new()
+	hot.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	hot.albedo_color = Color(1.0, 0.8, 0.4)
+	dot.material = hot
+	sparks.mesh = dot
+	sparks.position = at
+	sparks.emitting = false
+	_damage.add_child(sparks)
+	var flash := OmniLight3D.new()
+	flash.light_color = Color(0.7, 0.85, 1.0)
+	flash.omni_range = 1.8
+	flash.light_energy = 0.0
+	flash.position = at
+	_damage.add_child(flash)
+	var snd := AudioStreamPlayer3D.new()
+	snd.stream = load("res://audio/sfx/spark.ogg")
+	snd.unit_size = 2.0
+	snd.volume_db = -10.0
+	snd.position = at
+	_damage.add_child(snd)
+	_spark_loop(sparks, flash, snd)
+
+
+func _spark_loop(sparks: CPUParticles3D, flash: OmniLight3D, snd: AudioStreamPlayer3D) -> void:
+	while is_instance_valid(sparks):
+		await get_tree().create_timer(randf_range(1.5, 4.5)).timeout
+		if not is_instance_valid(sparks):
+			return
+		sparks.restart()
+		sparks.emitting = true
+		snd.pitch_scale = randf_range(0.9, 1.2)
+		snd.play()
+		for k in 4:
+			if not is_instance_valid(flash):
+				return
+			flash.light_energy = randf_range(0.8, 2.2)
+			await get_tree().create_timer(0.05).timeout
+		if is_instance_valid(flash):
+			flash.light_energy = 0.0
+
+
+func _add_leak(at: Vector3, radius: float, colour: Color) -> void:
+	var puddle := MeshInstance3D.new()
+	var pm := CylinderMesh.new()
+	pm.top_radius = radius
+	pm.bottom_radius = radius
+	pm.height = 0.004
+	pm.radial_segments = 10
+	pm.rings = 1
+	puddle.mesh = pm
+	var m := StandardMaterial3D.new()
+	m.albedo_color = colour
+	m.metallic = 0.3
+	m.roughness = 0.05
+	puddle.material_override = m
+	puddle.position = at
+	puddle.scale = Vector3(1.0, 1.0, 0.65)
+	puddle.rotation.y = at.x * 1.7
+	puddle.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_damage.add_child(puddle)
+	var drip := CPUParticles3D.new()
+	drip.amount = 3
+	drip.lifetime = 0.9
+	drip.direction = Vector3.DOWN
+	drip.spread = 0.0
+	drip.initial_velocity_min = 0.0
+	drip.initial_velocity_max = 0.0
+	drip.gravity = Vector3(0, -4.0, 0)
+	drip.scale_amount_min = 0.012
+	drip.scale_amount_max = 0.016
+	var dm := SphereMesh.new()
+	dm.radius = 0.5
+	dm.height = 1.0
+	dm.radial_segments = 4
+	dm.rings = 2
+	var dmat := StandardMaterial3D.new()
+	dmat.albedo_color = colour.lightened(0.2)
+	dmat.roughness = 0.05
+	dm.material = dmat
+	drip.mesh = dm
+	drip.position = at + Vector3(0.05, 1.7, 0.0)
+	_damage.add_child(drip)
+
+
+# ---------- the bookcase and Hale's note ----------
+
+func _tip_bookcase() -> void:
+	var shelf := _ship.get_node_or_null("Bookshelf") as Node3D
+	if not shelf:
+		return
+	_shelf_pivot = Node3D.new()
+	_shelf_pivot.name = "BookshelfTipped"
+	_ship.add_child(_shelf_pivot)
+	_shelf_pivot.position = SHELF_PIVOT
+	shelf.reparent(_shelf_pivot, true)
+	_shelf_pivot.rotation.z = SHELF_TIP
+	# Its books can't be read lying on its face.
+	_shelf_use = _ship.get_node_or_null("BookshelfUse")
+	if _shelf_use:
+		_shelf_use.remove_from_group("interactables")
+		_shelf_use.set_process(false)
+	if Game.state().has_flag("read_hale_letter"):
+		_add_right_hook()
+	else:
+		Game.state().flag_set.connect(func(f: String) -> void:
+			if f == "read_hale_letter" and not _right_hook:
+				_add_right_hook())
+
+
+func _add_right_hook() -> void:
+	_right_hook = Node3D.new()
+	_right_hook.set_script(load("res://interactables/cockpit_hook.gd"))
+	_right_hook.name = "StandBookcaseUp"
+	_right_hook.set("hook_id", "bookcase")
+	_right_hook.set("prompt", "Stand the bookcase back up")
+	_right_hook.set("interact_range", 1.6)
+	_right_hook.position = SHELF_PIVOT + Vector3(0.9, 0.5, 0.0)
+	_ship.add_child(_right_hook)
+	_right_hook.set("enabled", true)
+	_right_hook.connect("used", func(_id: String, _p: Node) -> void: _right_bookcase())
+
+
+func _right_bookcase() -> void:
+	_right_hook.queue_free()
+	var tw := create_tween().set_trans(Tween.TRANS_SINE)
+	tw.tween_property(_shelf_pivot, "rotation:z", 0.0, 1.2)
+	await tw.finished
+	Game.state().set_flag("bookcase_righted")
+	if _shelf_use:
+		_shelf_use.add_to_group("interactables")
+		_shelf_use.set_process(true)
+
+
+func _add_letter() -> void:
+	var letter := Node3D.new()
+	letter.name = "HaleLetter"
+	letter.set_script(load("res://interactables/hale_letter.gd"))
+	letter.set("interact_range", 1.5)
+	_ship.add_child(letter)
+	letter.position = LETTER_AT
+	letter.rotation.y = 0.35
+	var paper := MeshInstance3D.new()
+	paper.name = "Paper"
+	var pm := PlaneMesh.new()
+	pm.size = Vector2(0.21, 0.28)
+	paper.mesh = pm
+	var m := StandardMaterial3D.new()
+	m.albedo_color = Color(0.86, 0.83, 0.74)
+	m.roughness = 0.9
+	paper.material_override = m
+	letter.add_child(paper)
+	# A few lines of writing.
+	var ink := StandardMaterial3D.new()
+	ink.albedo_color = Color(0.15, 0.15, 0.2)
+	for i in 7:
+		var line := MeshInstance3D.new()
+		var lm := PlaneMesh.new()
+		lm.size = Vector2(0.15 - (0.06 if i == 6 else 0.0) - randf() * 0.02, 0.004)
+		line.mesh = lm
+		line.material_override = ink
+		line.position = Vector3(-0.005, 0.001, -0.1 + i * 0.028)
+		letter.add_child(line)

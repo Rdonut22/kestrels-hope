@@ -1,28 +1,24 @@
 extends Control
 
-## Hale's recovered letter, shown in Meki's box: his message to Gana types
-## out line by line. E or Esc finishes the typing, then closes.
+## A letter shown full screen: it types out line by line. E or Esc finishes
+## the typing, then closes. Set `text` and `header` before it's added.
 
 signal closed
 
 const CYAN := Color(0.45, 0.85, 1.0)
-const LETTER := """Gana,
+## Hale's note, found on the lounge floor after the crash.
+const HALE_NOTE := """Gana,
 
-If you're reading this, I was right about them.
+I held them off from engineering as long as I could. I couldn't get to you. I'm taking the escape pod.
 
-The ore we've been hauling isn't for reactors. Ushida's labs found it holds more energy than anything we've ever seen, and they're building weapons with it. I saw the specs.
+It doesn't make sense. The pirates knew our course. Ushida might have had a part in this. There's something they didn't want us to know.
 
-I asked to be let go. They said my contract runs to the end of this run, and then they'd "discuss it." I know what that means.
+Send my wife my love.
 
-It doesn't come from where they say it does, either. The richest deposits are in a system nobody's settled yet. That's why they sent us. A two-man crew, an old ship, nobody asking questions.
+Hale"""
 
-I think they know what I saw. If something happens out here, it isn't an accident.
-
-I'm sorry I didn't tell you. I didn't want you anywhere near it.
-
-Get home to Angel.
-
-- Hale"""
+var text := HALE_NOTE
+var header := "A NOTE, IN HALE'S HANDWRITING"
 
 var _body: Label
 var _tween: Tween
@@ -54,14 +50,14 @@ func _ready() -> void:
 	box.offset_bottom = 300
 	add_child(box)
 	var head := Label.new()
-	head.text = "MEKI  //  HALE_PRIVATE.LOG  //  RECOVERED 100%"
+	head.text = header
 	head.position = Vector2(26, 18)
 	head.add_theme_font_override("font", load("res://ui/fonts/JetBrainsMono-Bold.ttf"))
 	head.add_theme_font_size_override("font_size", 17)
 	head.add_theme_color_override("font_color", CYAN)
 	box.add_child(head)
 	_body = Label.new()
-	_body.text = LETTER
+	_body.text = text
 	_body.autowrap_mode = TextServer.AUTOWRAP_WORD
 	_body.custom_minimum_size = Vector2(708, 0)
 	_body.add_theme_font_override("font", load("res://ui/fonts/JetBrainsMono-Regular.ttf"))
@@ -86,7 +82,7 @@ func open() -> void:
 	show()
 	_body.visible_characters = 0
 	_tween = create_tween()
-	_tween.tween_property(_body, "visible_characters", LETTER.length(), LETTER.length() / 45.0)
+	_tween.tween_property(_body, "visible_characters", text.length(), text.length() / 45.0)
 
 
 func _process(_delta: float) -> void:

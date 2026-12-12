@@ -1,9 +1,11 @@
 extends CharacterBody3D
 
-## Meki: the ship's drone and Gana's link to the ship's computer. Starts
-## dead on the engineering workbench; once repaired he boots up, brings the
-## power back (Game.state().meki_online) and floats along after Gana, bobbing
-## and keeping an eye on him. E talks to him (see meki_talk.gd).
+## Meki: the ship's drone, and also the voice of the ship's computer. In
+## space he's awake from the start (the opening turns him on: wake_quiet).
+## The crash knocks him out (GameState.meki_online false, flag "meki_down");
+## repaired on the crashed ship's workbench he boots up again (boot) and
+## floats along after Gana, bobbing and keeping an eye on him. E talks to
+## him (see meki_talk.gd).
 
 const MODEL := "res://characters/meki/meki.glb"
 const PAINT := "res://characters/meki/meki_paint.gdshader"
@@ -58,7 +60,6 @@ func _ready() -> void:
 		dead = false
 		_set_glow(1.0)
 		_add_talk()
-		Game.state().set_flag("meki_waiting")
 	else:
 		# Slumped on the bench, lights out.
 		_model.rotation = Vector3(0.35, 0.4, 0.75)
@@ -157,6 +158,30 @@ func repair_fx(kind: String) -> void:
 	sparks.queue_free()
 
 
+## Awake without a scene (the start of the game in space).
+func wake_quiet() -> void:
+	if not dead:
+		return
+	dead = false
+	_model.rotation = Vector3.ZERO
+	_set_glow(1.0)
+	_add_talk()
+
+
+## Lying dark where the crash threw him (the crashed ship's floor).
+func knock_out() -> void:
+	dead = true
+	velocity = Vector3.ZERO
+	_hold = Vector3.INF
+	_docked = false
+	_model.rotation = Vector3(0.35, 0.4, 1.4)
+	_model.position.y = 0.0
+	_set_glow(0.0)
+	for c in get_children():
+		if c.get_script() == load("res://interactables/meki_talk.gd"):
+			c.queue_free()
+
+
 ## Wakes up after the repair: lights flicker on, he rights himself and
 ## rises off the bench, then the ship's power comes back.
 func boot() -> void:
@@ -175,25 +200,17 @@ func boot() -> void:
 	diagnose()
 
 
-## Meki's first words and his ship diagnosis, right after he wakes.
+## Meki's first words after his repair on the crashed ship: he brings
+## the backup power up (world/crash_story.gd puts the lights back).
 func diagnose() -> void:
 	var hud := get_tree().get_first_node_in_group("hud")
 	await hud.think([
-		["MEKI", "...Gana? How long was I out?"],
-		"Forty-three days, buddy. Welcome back.",
-		["MEKI", "Forty-three... Running diagnostics. Please hold."],
+		["MEKI", "...Gana? We're down? We're alive?"],
+		"Barely. Welcome back, buddy.",
+		["MEKI", "Main power's out. Switching us over to backup."],
 	])
-	_play("res://audio/sfx/beep.ogg")
-	await hud.think([
-		["MEKI", "Main power cell is cracked. We've been running on scraps this whole time."],
-		["MEKI", "Port thrusters aren't getting any power at all. Nav array and comms are damaged too."],
-		["MEKI", "One more thing. There's a private file in my memory marked HALE. It's corrupted. I'll... keep working on it."],
-		"...Hale's?",
-		["MEKI", "First things first. I can jack into the power junction and route the backup cell around the damage."],
-		["MEKI", "Meet me in engineering, at the junction next to the power panel."],
-	])
-	# Float over to the jack socket and wait there (see jack_socket.gd).
-	Game.state().set_flag("meki_waiting")
+	_play("res://audio/sfx/power_on.ogg")
+	Game.state().set_flag("meki_repaired")
 
 
 ## Park at a spot (plugged into a computer) looking at `look`.

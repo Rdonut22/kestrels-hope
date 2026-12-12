@@ -148,9 +148,7 @@ func _on_solved() -> void:
 	Game.state().power_restored = true
 	await get_tree().create_timer(0.6).timeout
 	await hud().think([
-		["MEKI", "Route's holding. Lights, life support, galley... and the cockpit."],
-		"So she'll listen now.",
-		["MEKI", "Go try the switches. I'll be right behind you."],
+		["MEKI", "Route's holding. Back to the cockpit, Gana. Turn everything on."],
 	])
 	# Unclamp, pull the arm in and follow Gana again.
 	var meki := _meki()
