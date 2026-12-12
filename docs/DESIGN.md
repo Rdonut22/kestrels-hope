@@ -284,6 +284,91 @@ Story flags and the inventory live in the `GameState` autoload.
 
 The reactor is now the column beside the cockpit door.
 
+## Act one opening (revised December 2026)
+
+This replaces the space part of the October act one plan below wherever they
+disagree. Nothing else happens in space: no other scenes or dialogue, and
+the ore is cut from the story.
+
+### Space
+
+1. **Flyby.** The Kestrel floating in space, then the camera pans through
+   each room.
+2. **Wake up.** Gana asleep in the quarters. Meki (who is also the ship's
+   computer) floats over and wakes him.
+   - Gana: "Another day drifting nowhere... maybe the corporation got my
+     signal."
+   - Meki: "Morning, Gana. Ship diagnostics: turbine is badly damaged, fuel
+     remains low at 12%."
+   - Gana: "Wh... where are we?"
+   - Meki: "We've been drifting off course for 43 days. I received a signal
+     from this moon and was forced to stabilize the Kestrel in her orbit."
+   - Gana: "...Moon?"
+   - Meki: "See for yourself."
+3. **The window.** Gana interacts with the window; it fills the screen. A
+   distant swell of piano and pads. The forest moon turns below as the
+   Kestrel orbits, half in shadow, half lit, with a glowing horizon line.
+4. **Clues in the quarters.** A photo of Angel on the desk. The wall
+   computer: EMERGENCY BEACON, 43 days ago. "Mayday, this is the Kestrel.
+   We've been attacked by pirates off our mining course near Aphelion.
+   Requesting extraction." ... NO REPLY.
+   - Leaving the quarters before checking the beacon stops Gana: "I should
+     check the beacon." (once per attempt)
+5. **Explore** a few things.
+6. **Cockpit.** Entering, Gana stops in place while the dialogue plays.
+   - Meki: "Gana, we have very low fuel and the left turbine is badly
+     damaged. We'll have to attempt a landing on this moon."
+   - Gana: "What are the odds of survival?"
+   - Meki: "23 percent."
+   - Gana: "And they say droids don't have empathy."
+7. **The lever.** Gana sits in the pilot seat and can look at the dashboard
+   and the center console. The left lever highlights when looked at. Pushing
+   it up: a struggling engine, then a shutdown sound.
+   - Meki: "I'll have to reroute the power. Meet me in engineering."
+8. **Power routing puzzle.** Gana hooks Meki up to the circle panel in
+   engineering and solves the routing puzzle.
+9. **Back in the cockpit.** Turn everything on and use the remaining fuel to
+   land. A little acceleration with the lever, then cinema mode.
+10. **The fall.** A far zoomed-out view of the forest: a tiny speck of a
+    ship going down from the sky.
+
+### The crash site (its own scene)
+
+11. **Waking.** Gana comes to from a concussion in the pilot seat, at dusk.
+    The planet feels unforgiving at first. The ship is dark: red backup
+    lighting throughout, exposed electrical wiring, leaking fluids.
+12. **Meki** is damaged in the crash. His repair (the existing workbench
+    repair) happens here, after the crash, not in space.
+13. **Hale's letter.** In the lounge the bookcase has been knocked over, and
+    the letter is on the floor:
+
+    > Gana,
+    > I held them off from engineering as long as I could. I couldn't get to
+    > you. I'm taking the escape pod.
+    > It doesn't make sense. The pirates knew our course. Ushida might have
+    > had a part in this. There's something they didn't want us to know.
+    > Send my wife my love.
+    > Hale
+
+### Backstory changes
+
+- During the attack Gana and Hale locked themselves in different rooms:
+  Gana in the quarters, Hale in engineering. Hale couldn't reach Gana, so he
+  left alone in the escape pod.
+- Ushida set them up. The letter only raises the suspicion; the full truth
+  comes out later on the planet.
+- Cut: the ore, the full hold, the corrupted HALE file, Hale's letter
+  interrupting the landing, the free time before landing, the HUD tabs
+  gating the landing.
+
+### Open questions
+
+- Is the interactive 80-second descent (below) replaced by "a little
+  acceleration, then the cinematic", or kept?
+- What becomes of the built cockpit HUD tabs, seat menu and the space-side
+  Meki repair? (Nothing is removed until decided.)
+- Why the pirates left without breaking into the quarters.
+
 ## Act one plan (agreed, October 2026)
 
 This supersedes the older opening proposal above where they disagree.
