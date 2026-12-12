@@ -35,6 +35,10 @@ const CLOUD_ALTS := [150.0, 182.0]
 const CAP_ANGLE := 0.42   # radians of moon covered by the detailed cap
 ## Hour of the day at the crash site when Gana wakes (day_night.gd default).
 const HOUR := 9.0
+## The landing flight is switched off for now (December 2026): confirming
+## the landing cuts straight to Gana waking in the wreck. Set true to fly it
+## again; nothing else changes.
+const FLY_LANDING := false
 
 var running := false
 var t := 0.0
@@ -523,6 +527,11 @@ func _seat() -> Node:
 ## confirmed). Gana must be in the pilot seat.
 func begin() -> void:
 	if running:
+		return
+	if not FLY_LANDING:
+		# Landing switched off for now: straight to Gana waking in the wreck.
+		Game.state().set_flag("wake_after_crash")
+		Game.state().change_scene(CRASH_SCENE)
 		return
 	running = true
 	t = 0.0
