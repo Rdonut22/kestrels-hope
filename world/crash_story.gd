@@ -18,21 +18,21 @@ extends Node
 ##
 ## Positions are in the ship's frame (ShipInterior: forward -Z, floor y 0).
 
-const MEKI_FLOOR := Vector3(2.85, 0.16, -11.3)
+const MEKI_FLOOR := Vector3(3.75, 0.16, -10.95)
 const MEKI_BENCH := Vector3(-5.95, 1.1, 1.1)
 ## Extra red lights where the ship has no emergency light of its own.
 const RED_LIGHTS := [Vector3(4.5, 2.4, 2.6), Vector3(4.0, 2.4, -4.6), Vector3(-0.15, 2.6, -2.8)]
 ## Hanging wires: [top, length]. The end sparks now and then.
 const WIRES := [[Vector3(4.55, 2.62, -9.2), 1.05], [Vector3(0.45, 2.78, -2.6), 0.9], [Vector3(-3.7, 2.7, 0.2), 0.8]]
 ## Leaks: [puddle centre, radius, colour]. A drip falls into each.
-const LEAKS := [[Vector3(3.7, 0.012, -9.0), 0.45, Color(0.08, 0.12, 0.07)],
-	[Vector3(0.6, 0.012, -2.2), 0.6, Color(0.05, 0.05, 0.06)],
-	[Vector3(-3.9, 0.012, 0.6), 0.5, Color(0.1, 0.07, 0.04)]]
+const LEAKS := [[Vector3(3.7, 0.065, -9.0), 0.45, Color(0.08, 0.12, 0.07)],
+	[Vector3(0.6, 0.065, -2.2), 0.6, Color(0.05, 0.05, 0.06)],
+	[Vector3(-3.9, 0.065, 0.6), 0.5, Color(0.1, 0.07, 0.04)]]
 ## The bookcase (CSG, against the lounge wall at x 2.4, z 3.55..4.85,
 ## facing +X): it pivots on its front bottom edge.
 const SHELF_PIVOT := Vector3(2.78, 0.0, 4.2)
 const SHELF_TIP := -1.36   # radians about Z: falls forward onto the floor
-const LETTER_AT := Vector3(3.55, 0.015, 3.3)
+const LETTER_AT := Vector3(4.2, 0.07, 2.85)
 
 var _ship: Node3D
 var _meki: Node3D

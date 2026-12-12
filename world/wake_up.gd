@@ -30,7 +30,9 @@ const WIDE_LOOK := Vector3(-30.0, 60.0, 260.0)
 ## Gana in the crashed pilot seat (ship frame; the seat is at 3.3, -11.8).
 const SEAT_EYE := Vector3(3.3, 1.15, -11.75)
 const SEAT_LOOK := Vector3(3.5, 1.0, -13.4)
-const STAND_AT := Vector3(3.75, 1.0, -10.6)
+const SLUMP_LOOK := Vector3(3.7, 0.35, -12.5)
+## Up out of the seat, behind the chairs: Meki is on the floor right there.
+const STAND_AT := Vector3(4.25, 1.0, -10.2)
 
 var _story: Node
 
@@ -285,7 +287,7 @@ func _wake(black: ColorRect) -> void:
 	ring.set_script(load("res://ui/ear_ring.gd"))
 	add_child(ring)
 	ring.set("level", 1.0)
-	# Slumped in the seat, head lolled toward Meki on the floor.
+	# Slumped in the seat, head down toward the console.
 	var cam := Camera3D.new()
 	cam.fov = 70
 	cam.near = 0.05
@@ -293,8 +295,9 @@ func _wake(black: ColorRect) -> void:
 	var eye := ship.to_global(SEAT_EYE)
 	var meki_at: Vector3 = _story.call("meki_floor")
 	if meki_at == Vector3.ZERO:
-		meki_at = ship.to_global(Vector3(2.85, 0.16, -11.3))
-	var slump := Transform3D(Basis.looking_at(meki_at - (eye + Vector3(0, -0.2, 0)), Vector3.UP), eye + Vector3(0, -0.2, 0))
+		meki_at = ship.to_global(Vector3(3.75, 0.16, -10.95))
+	var low := eye + Vector3(0, -0.2, 0)
+	var slump := Transform3D(Basis.looking_at(ship.to_global(SLUMP_LOOK) - low, Vector3.UP), low)
 	slump = slump.rotated_local(Vector3.BACK, deg_to_rad(-24.0))
 	var up := Transform3D(Basis.looking_at(ship.to_global(SEAT_LOOK) - eye, Vector3.UP), eye)
 	cam.global_transform = slump
