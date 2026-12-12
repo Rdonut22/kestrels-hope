@@ -670,7 +670,7 @@ func _build_ship() -> void:
 	if crashed:
 		log_terminal = _interactable(use, "LogTerminal", "log_terminal", Vector3(1.55, 0.8, -7.4), {"prompt": "Read personal log", "needs_power": true})
 	else:
-		log_terminal = _interactable(use, "DeskDisplay", "desk_display", Vector3(1.55, 0.8, -7.4), {"prompt": "Desk display"})
+		log_terminal = _interactable(use, "DeskDisplay", "desk_display", Vector3(1.55, 0.8, -7.4), {"prompt": "Emergency beacon"})
 	_mesh_box(log_terminal, "Screen", Vector3(0.22, 0.65, 0), Vector3(0.04, 0.5, 0.75), "screen_amber")
 
 	_interactable(use, "Bed", "bunk", Vector3(-2.75, 1.0, -7.25), {"prompt": "Sleep", "interact_range": 1.8,

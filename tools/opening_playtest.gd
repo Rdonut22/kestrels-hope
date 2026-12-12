@@ -1,36 +1,37 @@
 extends SceneTree
 
-## Plays the opening in the ship (ship/opening_cinematic.gd) from a fresh
-## start, pressing to advance like a player would: the montage, Scene 1 in
-## the quarters, free control and "Look outside" at the window, the window
-## scene, then leaving the quarters until the "Make something to eat"
-## objective comes up. Checks every line and speaker in order, the
-## dialogue box's press rules, the locks (cockpit door, wrist terminal,
-## Meki's repairs, saving), and that the window move has no cuts.
+## Plays the December 2026 opening in the ship (ship/opening_cinematic.gd,
+## interactables/pilot_seat.gd) from a fresh start, pressing to advance like
+## a player would: the montage; Meki waking Gana in his pod; free control and
+## "Look outside" at the window; the beacon gate (can't leave the quarters
+## until the beacon's checked); the beacon; Meki's talk on walking into the
+## cockpit; the pilot seat: the throttle fails, the reroute (simulated),
+## "turn everything on", and holding the throttle until the crash site loads.
+## Checks every line and speaker in order, the dialogue box's press rules,
+## the locks (cockpit door, saving), and that the window move has no cuts.
 ##   godot --path . --script tools/opening_playtest.gd [-- <screenshot dir>]
 
-const SCENE1 := [
-	["ganna", "Forty-three days..."],
-	["ganna", "Can't believe it's been that long since you disappeared."],
-	["ganna", "Better do my rounds."],
-	["ship_computer", "Good morning, Gana. Would you like a status report?"],
-	["ganna", "Yeah. Go ahead."],
-	["ship_computer", "Main turbine remains critically damaged. Fuel reserves are at six percent."],
-	["ship_computer", "The Kestrel has been drifting off course for forty-three days since the attack."],
-	["ship_computer", "I was forced to establish orbit around a nearby moon to conserve our remaining fuel."],
-	["ship_computer", "I'm also detecting an unidentified signal."],
-	["ganna", "Wait... a moon? What moon?"],
-	["ship_computer", "You were in deep sleep during our approach."],
-	["ship_computer", "See for yourself."],
+const WAKE := [
+	["ganna", "Another day drifting nowhere... maybe the corporation got my signal."],
+	["meki", "Morning, Gana. Ship diagnostics: turbine is badly damaged, fuel remains low at 12%."],
+	["ganna", "Wh... where are we?"],
+	["meki", "We've been drifting off course for 43 days. I received a signal from this moon and was forced to stabilize the Kestrel in her orbit."],
+	["ganna", "...Moon?"],
+	["meki", "See for yourself."],
 ]
-const WINDOW := [
-	["ganna", "What...? Where the hell are we?"],
-	["ship_computer", "This moon is not present in our navigation database."],
-	["ship_computer", "We are approximately two thousand tenets from our assigned mining route."],
-	["ship_computer", "Atmospheric analysis indicates a potentially habitable ecosystem."],
-	["ship_computer", "I recommend an emergency landing. Our oxygen and fuel reserves are nearly depleted."],
-	["ganna", "What are the chances we'd survive a landing?"],
-	["ship_computer", "...Twenty-three percent."],
+const BEACON := [
+	["beacon", "EMERGENCY BEACON. Sent 43 days ago."],
+	["ganna", "Mayday, this is the Kestrel. We've been attacked by pirates off our mining course near Aphelion. Requesting extraction."],
+	["beacon", "...No reply."],
+]
+const COCKPIT := [
+	["meki", "Gana, we have very low fuel and the left turbine is badly damaged. We'll have to attempt a landing on this moon."],
+	["ganna", "What are the odds of survival?"],
+	["meki", "23 percent."],
+	["ganna", "And they say droids don't have empathy."],
+]
+const REROUTE := [
+	["meki", "I'll have to reroute the power. Meet me in engineering."],
 ]
 
 var fails := 0
@@ -57,21 +58,26 @@ func _initialize() -> void:
 	shots = args[0] if args.size() > 0 else ""
 	if shots != "":
 		DirAccess.make_dir_recursive_absolute(shots)
+	Game.state().reset()
 	root.set_meta("opening_cinematic", true)
 	change_scene_to_file("res://main.tscn")
 	_run.call_deferred()
 
 
-func _press() -> void:
+func _press(action := "interact", hold := 0) -> void:
 	var down := InputEventAction.new()
-	down.action = "interact"
+	down.action = action
 	down.pressed = true
 	Input.parse_input_event(down)
+	Input.action_press(action)
 	await process_frame
+	for i in hold:
+		await process_frame
 	var up := InputEventAction.new()
-	up.action = "interact"
+	up.action = action
 	up.pressed = false
 	Input.parse_input_event(up)
+	Input.action_release(action)
 	await process_frame
 
 
@@ -82,10 +88,17 @@ func _shot(name: String) -> void:
 	root.get_texture().get_image().save_png(shots.path_join(name + ".png"))
 
 
+func _speaker(box: DialogueBox) -> String:
+	var shown := box.current_speaker_name()
+	for s in ["ganna", "meki", "beacon", "ganna_recording"]:
+		if shown == String(DialogueSpeakers.SPEAKERS[s]["name"]).to_upper():
+			return "ganna" if s == "ganna_recording" else s
+	return shown
+
+
 ## Press through `want` ([speaker, text] each) as a player would; returns
 ## the lines seen. `on_line` is called with the index of each new line.
-func _play(cine: Node, want: Array, on_line: Callable, watch_cam := false) -> Array:
-	var box: DialogueBox = cine.get("_box")
+func _play(box: DialogueBox, want: Array, on_line: Callable, watch_cam := false) -> Array:
 	var seen := []
 	var timeout := 0.0
 	while seen.size() < want.size() or box.is_open():
@@ -101,11 +114,7 @@ func _play(cine: Node, want: Array, on_line: Callable, watch_cam := false) -> Ar
 		var text: String = box.current_text()
 		if seen.is_empty() or seen[-1][1] != text:
 			var i := seen.size()
-			var id := ""
-			for s in ["ganna", "ship_computer"]:
-				if box.current_portrait() == DialogueSpeakers.portrait(s):
-					id = s
-			seen.append([id, text])
+			seen.append([_speaker(box), text])
 			_check_once("every opening line fits one box (no pages)", box.pages_left() == 0)
 			_check_once("no choices in the opening", not (box.get("_choices") as Control).visible)
 			await on_line.call(i)
@@ -131,6 +140,16 @@ func _play(cine: Node, want: Array, on_line: Callable, watch_cam := false) -> Ar
 	return seen
 
 
+func _same(seen: Array, want: Array, what: String) -> void:
+	_check(seen == want, "%s: every line, speaker and order (%d of %d)" % [what, seen.size(), want.size()])
+	if seen != want:
+		print("  saw: ", seen)
+
+
+func _nothing(_i: int) -> void:
+	pass
+
+
 func _run() -> void:
 	for i in 10:
 		await process_frame
@@ -140,16 +159,17 @@ func _run() -> void:
 	if cine == null:
 		quit(1)
 		return
-	var player: Node3D = scene.get_node("Player")
+	var player: CharacterBody3D = scene.get_node("Player")
 	var hud: CanvasLayer = scene.get_node("HUD")
 	var ship: Node3D = scene.get_node("ShipInterior")
 	var gs: Node = Game.state()
-	# Montage: three 2-second shots (cockpit, lounge, kitchen), before the
-	# quarters.
+	var meki: Node3D = get_first_node_in_group("meki")
 	_check(player.process_mode == Node.PROCESS_MODE_DISABLED, "player control off")
 	_check(not hud.visible, "gameplay HUD hidden")
 	_check(not gs.can_save(), "no saving during the cutscene")
 	_check(gs.opening_locked(), "opening locks on")
+	_check(gs.meki_online and meki and not meki.get("dead"), "Meki is awake in space")
+	# Montage: three 2-second shots (cockpit, lounge, kitchen).
 	var mcam: Camera3D = cine.get("_cam")
 	var fade: ColorRect = cine.get("_fade")
 	var names := ["1_montage_cockpit", "2_montage_lounge", "3_montage_kitchen"]
@@ -163,22 +183,19 @@ func _run() -> void:
 			t0 += 1.0 / 60.0
 		_check(t0 < 10.0, "montage shot %d shown" % (k + 1))
 		await _shot(names[k])
-	# Scene 1.
-	var s1 := await _play(cine, SCENE1, func(i: int) -> void:
+	# Meki wakes Gana.
+	var box: DialogueBox = cine.get("_box")
+	var s1 := await _play(box, WAKE, func(i: int) -> void:
 		if i == 0:
-			await _shot("4_quarters_first_line")
-		if i == 5:
-			await _shot("5_status_report"))
-	_check(s1 == SCENE1, "Scene 1: every line, speaker and order (%d of %d)" % [s1.size(), SCENE1.size()])
-	if s1 != SCENE1:
-		print("  saw: ", s1)
+			await _shot("4_pod_wake"))
+	_same(s1, WAKE, "wake-up")
+	_check(meki.global_position.distance_to(ship.to_global(cine.get("MEKI_WAKE"))) < 0.6, "Meki floats over Gana's pod while they talk")
 	# Free control in the quarters.
 	await create_timer(2.5).timeout
-	_check(player.process_mode != Node.PROCESS_MODE_DISABLED, "control enabled after Scene 1")
+	_check(player.process_mode != Node.PROCESS_MODE_DISABLED, "control enabled after the wake-up")
 	_check(hud.visible, "HUD back for free roam")
 	var local := ship.to_local(player.global_position)
 	_check(local.z < -6.0 and local.z > -9.6, "Gana is in the quarters (z %.2f)" % local.z)
-	await _shot("6_free_in_quarters")
 	var hook: Node = ship.get_node_or_null("LookOutside")
 	_check(hook != null and hook.get("prompt") == "Look outside", "\"Look outside\" at the window")
 	var door: Node = null
@@ -186,67 +203,132 @@ func _run() -> void:
 		if d.get("opening_lock") == true:
 			door = d
 	_check(door != null and door.name.contains("Cockpit"), "the cockpit door is locked for the opening")
-	_check(gs.opening_locked(), "Meki's repairs stay locked (opening_locked)")
-	# The window.
+	# The window: no lines, a long hold, music, no cuts.
 	player.global_position = ship.to_global(Vector3(-0.4, 1.0, -8.7))
 	await create_timer(0.3).timeout
 	hook.interact(player)
 	var cam: Camera3D = cine.get("_cam")
-	# (Lambdas copy captured locals: the last camera transform lives in
-	# the shared dictionary.)
 	var stats := {"jump": 0.0, "turn": 0.0, "last": cam.global_transform, "t": Time.get_ticks_usec()}
-	var watch := func(i: int) -> void:
-		if i == -1:
-			if is_instance_valid(cam):
-				# Speeds, so a slow frame under xvfb doesn't read as a cut.
-				var last: Transform3D = stats.last
-				var now := Time.get_ticks_usec()
-				var dt := maxf((now - int(stats.t)) / 1e6, 1.0 / 60.0)
-				stats.jump = maxf(stats.jump, cam.global_position.distance_to(last.origin) / dt)
-				stats.turn = maxf(stats.turn, rad_to_deg((-cam.global_basis.z).angle_to(-last.basis.z)) / dt)
-				stats.last = cam.global_transform
-				stats.t = now
-			return
-		if i == 0:
-			await _shot("7_window_moon")
-		if i == 6:
-			await _shot("8_twenty_three")
 	for f in 4:
 		await process_frame
 	stats.last = cam.global_transform
 	stats.t = Time.get_ticks_usec()
 	_check(player.process_mode == Node.PROCESS_MODE_DISABLED, "control off at the window")
-	var w := await _play(cine, WINDOW, watch, true)
-	_check(w == WINDOW, "window scene: every line, speaker and order (%d of %d)" % [w.size(), WINDOW.size()])
-	if w != WINDOW:
-		print("  saw: ", w)
+	var melody: AudioStreamPlayer = cine.get("_melody")
+	_check(melody.stream != null and melody.playing, "piano and pads play at the window")
+	var shot_taken := false
+	var lines_at_window := 0
+	while is_instance_valid(cam) and not gs.has_flag("opening_window_done"):
+		await process_frame
+		if is_instance_valid(cam):
+			var now := Time.get_ticks_usec()
+			var dt := maxf((now - int(stats.t)) / 1e6, 1.0 / 60.0)
+			var last: Transform3D = stats.last
+			stats.jump = maxf(stats.jump, cam.global_position.distance_to(last.origin) / dt)
+			stats.turn = maxf(stats.turn, rad_to_deg((-cam.global_basis.z).angle_to(-last.basis.z)) / dt)
+			stats.last = cam.global_transform
+			stats.t = now
+			if not shot_taken and cam.global_position.distance_to(ship.to_global(cine.get("WINDOW_EYE"))) < 0.05:
+				shot_taken = true
+				await _shot("5_window_moon")
+		if box.is_open():
+			lines_at_window += 1
+	_check(lines_at_window == 0, "no dialogue at the window")
 	_check(stats.jump < 3.0 and stats.turn < 90.0, "the camera moves to the glass with no cuts (fastest %.2f m/s, %.1f deg/s)" % [stats.jump, stats.turn])
-	await create_timer(4.0).timeout
+	await create_timer(2.0).timeout
 	_check(player.process_mode != Node.PROCESS_MODE_DISABLED, "control restored after the window")
-	_check(gs.has_flag("opening_window_done"), "window scene recorded (opening_window_done)")
 	_check(gs.can_save(), "saving allowed again")
-	_check(gs.objective_ids().is_empty(), "no objective yet (still in the quarters)")
-	# Leaving the quarters: the hunger beat and the objective.
-	player.global_position = ship.to_global(Vector3(-0.15, 1.0, -4.6))
-	var t := 0.0
-	while not gs.has_objective(gs.EAT_TASK) and t < 30.0:
-		await create_timer(0.25).timeout
-		t += 0.25
-		if t > 1.5 and t < 1.8:
-			await _shot("9_hunger_thought")
-	_check(gs.objective_tracked(gs.EAT_TASK) and gs.focused_objective() == gs.EAT_TASK, "the required task \"Make something to eat\" after leaving the quarters")
+	# Trying to leave before checking the beacon.
+	player.global_position = ship.to_global(Vector3(2.6, 1.0, -7.2))
 	await create_timer(1.0).timeout
-	await _shot("10_objective_banner")
-	var ohud: Node = hud.get_node("ObjectiveHUD")
-	_check(ohud.is_notifying(), "NEW TASK notification on screen")
-	_check((hud.get_node("VitalsPanel").get("highlights") as Dictionary).has("hunger"), "the hunger vital is highlighted")
-	await create_timer(7.0).timeout
-	_check(not ohud.is_notifying() and ohud.badge_id() == gs.EAT_TASK, "then the persistent task badge stays in the corner")
-	await _shot("11_objective_corner")
+	local = ship.to_local(player.global_position)
+	_check(local.x < 1.9 and local.z < -5.85, "leaving the quarters before the beacon: Gana is put back inside")
+	await create_timer(3.5).timeout
+	_check(gs.opening_locked(), "the cockpit door stays locked until the beacon's checked")
+	# The beacon.
+	var desk: Node = ship.get_node("Interactables/DeskDisplay")
+	_check(desk.get_prompt() == "Emergency beacon", "the desk display is the emergency beacon")
+	desk.interact(player)
+	var hbox: DialogueBox = hud.dialogue()
+	var b := await _play(hbox, BEACON, _nothing)
+	_same(b, BEACON, "beacon")
+	await create_timer(0.5).timeout
+	_check(gs.has_flag("beacon_checked") and not gs.opening_locked(), "beacon checked: the way out opens")
+	# Into the cockpit: Gana stops while Meki talks.
+	player.global_position = ship.to_global(Vector3(4.0, 1.0, -8.2))
+	await create_timer(0.5).timeout
+	_check(player.process_mode == Node.PROCESS_MODE_DISABLED, "walking into the cockpit stops Gana in place")
+	var c := await _play(box, COCKPIT, func(i: int) -> void:
+		if i == 2:
+			await _shot("6_twenty_three"))
+	_same(c, COCKPIT, "cockpit")
+	await create_timer(0.5).timeout
+	_check(gs.has_flag("cockpit_briefed"), "cockpit talk recorded (cockpit_briefed)")
+	_check(player.process_mode != Node.PROCESS_MODE_DISABLED, "control back after the cockpit talk")
 	_check(not is_instance_valid(cine), "the opening cinematic ends")
-	_check(gs.opening_locked(), "locks stay on until Gana eats")
+	# The pilot seat: look at the throttle and push it.
+	var seat: Node3D = get_first_node_in_group("pilot_seat")
+	player.call("sit", seat)
+	await create_timer(0.3).timeout
+	_check(seat.seated_prompt(player) == "[Space] Stand up", "no menu in the seat, just [Space] Stand up")
+	var panel: Node = seat.call("_panel")
+	_look_at(player, panel.call("lever_point", 0))
+	await create_timer(0.3).timeout
+	_check(seat.get("_looking") == "throttle" and seat.seated_prompt(player) == "[E] Push the throttle", "looking at the left lever highlights the throttle")
+	var ring: MeshInstance3D = seat.get("_ring")
+	_check(ring != null and ring.visible, "the throttle lights up")
+	await _shot("7_throttle")
+	await _press()
+	var r := await _play(hbox, REROUTE, _nothing)
+	_same(r, REROUTE, "the throttle fails")
+	_check(gs.has_flag("meki_waiting"), "Meki heads for engineering (meki_waiting)")
+	var socket: Node = ship.get_node_or_null("Interactables/JackSocket")
+	_check(socket != null and socket.call("_waiting"), "the jack socket is ready for the reroute")
+	# The reroute puzzle is its own test (reroute_puzzle); here, solved.
+	gs.power_restored = true
+	await create_timer(0.3).timeout
+	_look_at(player, (panel.call("lever_point", 1) + panel.call("lever_point", 2)) * 0.5)
+	await create_timer(0.3).timeout
+	_check(seat.seated_prompt(player) == "[E] Turn everything on", "with power, the systems levers: turn everything on")
+	await _press()
+	await create_timer(3.5).timeout
+	_check(panel.call("systems_on"), "everything's on (all three switches)")
+	_look_at(player, panel.call("lever_point", 0))
+	await create_timer(0.3).timeout
+	_check(seat.seated_prompt(player) == "[Hold E] Throttle up", "then the throttle: hold E")
+	await _shot("8_throttle_up")
+	Input.action_press("interact")
+	var t := 0.0
+	while t < 12.0 and not gs.has_flag("landing_started"):
+		await create_timer(0.1).timeout
+		t += 0.1
+	Input.action_release("interact")
+	_check(gs.has_flag("landing_started"), "holding the throttle starts the landing")
+	_check(not gs.meki_online and gs.has_flag("meki_down"), "the crash knocks Meki out")
+	t = 0.0
+	while t < 15.0 and (current_scene == null or current_scene.scene_file_path != "res://crash_site.tscn"):
+		await create_timer(0.1).timeout
+		t += 0.1
+	_check(current_scene != null and current_scene.scene_file_path == "res://crash_site.tscn", "the crash site takes over")
 	for what in _once:
 		if _once[what]:
 			_check(true, what)
 	print("FAILS: %d" % fails)
 	quit(1 if fails else 0)
+
+
+## Turn the seated camera to look at `at` (as the mouse would).
+func _look_at(player: Node, at: Vector3) -> void:
+	var cam: Camera3D = player.get("_sit_cam")
+	var seat: Node3D = player.get("_seat")
+	var eye: Vector3 = seat.call("eye_position")
+	var base := Transform3D.IDENTITY.looking_at(seat.call("look_target") - eye, Vector3.UP)
+	var want := (at - eye).normalized()
+	var local := base.basis.inverse() * want
+	var yaw := atan2(-local.x, -local.z)
+	var pitch := asin(clampf(local.y, -1.0, 1.0))
+	player.set("_sit_look", Vector2(yaw, pitch))
+	player.call("_aim_sit_cam")
+	var got := -cam.global_basis.z
+	_check_once("the levers are in reach of the seated mouse-look", got.angle_to(want) < deg_to_rad(8.0)
+		and absf(yaw) <= 1.1 and pitch >= -0.5 and pitch <= 0.45)

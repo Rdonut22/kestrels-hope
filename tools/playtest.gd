@@ -95,7 +95,7 @@ func _run() -> void:
 	await _press("ui_cancel")
 	# The desk display in the quarters (Gana's recorded transmission).
 	await _place(Vector3(0.6, 1.1, -7.4), -PI / 2)
-	_check(hud.prompt_label.text == "[E] Desk display", "desk display prompt: '%s'" % hud.prompt_label.text)
+	_check(hud.prompt_label.text == "[E] Emergency beacon", "desk display (emergency beacon) prompt: '%s'" % hud.prompt_label.text)
 	await _place(Vector3(-1.0, 1.1, -7.5), PI / 2)
 	_check(hud.prompt_label.text == "[E] Sleep", "bed prompt: '%s'" % hud.prompt_label.text)
 	await _place(Vector3(0.0, 1.1, 7.8), PI)
