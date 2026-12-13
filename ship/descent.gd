@@ -696,13 +696,15 @@ func _place(time: float) -> Transform3D:
 	return pose
 
 
-## In orbit the sun sits off to the ship's side, a little below the
-## horizon: the moon below is split down the middle into day and night,
-## with the lit rim of the atmosphere along the horizon.
+## In orbit the sun is ahead of the ship and well below its horizon: seen
+## through the quarters window, the lower half of the moon is in shadow and
+## the top half is lit, with the atmosphere glowing along its outer edge.
+const ORBIT_SUN_DIP := 0.55   # radians below the ship's horizon
+
 func _orbit_sun(pose: Transform3D, radial: Vector3) -> void:
-	var side := pose.basis.x
-	side = (side - radial * side.dot(radial)).normalized()
-	var to_sun := (side * 0.95 - radial * 0.12 - pose.basis.z * 0.25).normalized()
+	var ahead := -pose.basis.z
+	ahead = (ahead - radial * ahead.dot(radial)).normalized()
+	var to_sun := (ahead * cos(ORBIT_SUN_DIP) - radial * sin(ORBIT_SUN_DIP)).normalized()
 	_sun.basis = Basis.looking_at(-to_sun, radial)
 	_atmo_mat.set_shader_parameter("sun_dir", to_sun)
 
