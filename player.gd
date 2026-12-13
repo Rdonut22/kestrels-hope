@@ -77,6 +77,7 @@ func _ready() -> void:
 	_add_key("move_right", KEY_D)
 	_add_key("jump", KEY_SPACE)
 	_add_key("walk", KEY_SHIFT)
+	_add_key("run", KEY_Q)
 	_add_key("interact", KEY_E)
 	_add_key("drink", KEY_F)
 	_add_key("read", KEY_R)
@@ -290,8 +291,8 @@ func _physics_process(delta: float) -> void:
 			mesh.play_jump(Vector2(velocity.x, velocity.z).length() > SPEED * 0.55)
 
 	if direction:
-		# Shift to walk instead of run.
-		var speed := WALK_SPEED if Input.is_action_pressed("walk") else SPEED
+		# Walk by default; hold Q to run.
+		var speed := SPEED if Input.is_action_pressed("run") else WALK_SPEED
 		speed *= Game.state().modifier("move_speed")   # food and drink (game_state.gd)
 		# Wading the creek: slower the deeper it is (half speed at thigh deep).
 		speed *= lerpf(1.0, 0.5, smoothstep(0.05, 0.6, _wade))
