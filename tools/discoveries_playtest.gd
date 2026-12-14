@@ -253,7 +253,9 @@ func _run() -> void:
 	# ---- The meal: the cooking hook completes the task.
 	gs.complete_objective(gs.EAT_TASK)
 	_check(gs.objective_done(EAT) and not gs.objective_tracked(EAT), "the task is complete")
-	_check(not gs.opening_locked(), "the gate opens (cockpit door, Meki's repairs)")
+	# (The opening's gate is the emergency beacon now, not the meal.)
+	gs.set_flag("beacon_checked")
+	_check(not gs.opening_locked(), "the gate opens once the beacon's checked (cockpit door)")
 	await _wait(20)
 	_check(ohud.is_notifying(), "a TASK COMPLETE notification shows")
 	await _shot("6_task_complete")

@@ -39,6 +39,14 @@ const HOUR := 9.0
 ## the landing cuts straight to Gana waking in the wreck. Set true to fly it
 ## again; nothing else changes.
 const FLY_LANDING := false
+## The sun seen from orbit (the opening's window scene): low over the site,
+## so the moon below is half lit, half in shadow, with a bright horizon.
+const ORBIT_HOUR := 6.4
+## How fast the moon turns under the windows while the Kestrel orbits.
+const ORBIT_SPIN := 0.004   # radians per second
+## How much higher than the flight path's start the Kestrel orbits (m), so
+## the windows see a good part of the moon, terminator and all.
+const ORBIT_RAISE := 2600.0
 
 var running := false
 var t := 0.0
@@ -117,7 +125,7 @@ func _build_world() -> void:
 	_world.top_level = true
 	add_child(_world)
 	# Sun as the crash site has it at HOUR (see world/day_night.gd).
-	_to_sun = preload("res://world/day_night.gd").sun_towards(HOUR)
+	_to_sun = preload("res://world/day_night.gd").sun_towards(ORBIT_HOUR)
 	_sun = DirectionalLight3D.new()
 	_sun.name = "Sun"
 	_sun.light_color = Color(1.0, 0.95, 0.85)
@@ -132,6 +140,9 @@ func _build_world() -> void:
 	_planet_mat.shader = load("res://world/planet.gdshader")
 	_planet_mat.set_shader_parameter("zoom", 7.0)
 	_planet_mat.set_shader_parameter("texel", 0.006)
+	# In orbit the night side should read as night, not lit by the cabin's
+	# ambient light.
+	_planet_mat.set_shader_parameter("ambient_scale", 0.15)
 	_planet_mat.set_shader_parameter("site_forest", 1.0)
 	_planet_mat.set_shader_parameter("haze_color", Color(0.52, 0.7, 0.66))
 	var sphere := SphereMesh.new()
@@ -645,6 +656,15 @@ func _process(delta: float) -> void:
 	if not running:
 		# Idle in orbit: the moon slowly turning under the windows.
 		_place(0.0)
+		_planet.rotation.x = Time.get_ticks_msec() * 0.001 * ORBIT_SPIN
+		# The low cloud decks and the forest are patches around the crash
+		# site: from orbit their edges would show.
+		for c in _clouds:
+			c.visible = false
+		if _puffs:
+			_puffs.visible = false
+		if _forest:
+			_forest.visible = false
 		_keep_far()
 		return
 	t += delta
@@ -669,6 +689,9 @@ func _process(delta: float) -> void:
 func _place(time: float) -> Transform3D:
 	var pose := _pose(time)
 	if not running:
+		var radial := (pose.origin - Vector3(0, -R, 0)).normalized()
+		pose.origin += radial * ORBIT_RAISE
+		_orbit_sun(pose, radial)
 		# A slow drift so the view isn't frozen.
 		var w := Time.get_ticks_msec() * 0.001
 		pose = pose * Transform3D(Basis(Vector3.BACK, sin(w * 0.05) * 0.03) * Basis(Vector3.RIGHT, sin(w * 0.037) * 0.015), Vector3.ZERO)
@@ -680,6 +703,19 @@ func _place(time: float) -> Transform3D:
 		_sky.set_shader_parameter("sky_rot", q * pose.basis)
 		_sky.set_shader_parameter("sun_dir", q * _to_sun)
 	return pose
+
+
+## In orbit the sun is ahead of the ship and well below its horizon: seen
+## through the quarters window, the lower half of the moon is in shadow and
+## the top half is lit, with the atmosphere glowing along its outer edge.
+const ORBIT_SUN_DIP := 0.55   # radians below the ship's horizon
+
+func _orbit_sun(pose: Transform3D, radial: Vector3) -> void:
+	var ahead := -pose.basis.z
+	ahead = (ahead - radial * ahead.dot(radial)).normalized()
+	var to_sun := (ahead * cos(ORBIT_SUN_DIP) - radial * sin(ORBIT_SUN_DIP)).normalized()
+	_sun.basis = Basis.looking_at(-to_sun, radial)
+	_atmo_mat.set_shader_parameter("sun_dir", to_sun)
 
 
 func _keep_far() -> void:

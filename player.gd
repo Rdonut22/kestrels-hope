@@ -105,14 +105,15 @@ func _ready() -> void:
 		var spawn: Dictionary = get_tree().root.get_meta("load_spawn")
 		get_tree().root.remove_meta("load_spawn")
 		_apply_save.call_deferred(spawn)
-		# Saved after the window scene but before leaving the quarters: the
-		# hunger beat is still to come.
+		# Saved in the ship during the opening (after the wake-up, before the
+		# cockpit beat): the window, beacon gate and cockpit beat still run.
 		var gs := Game.state()
-		if gs.has_flag("opening_window_done") and not gs.has_objective(gs.EAT_TASK):
+		if gs.has_flag("opening_started") and not gs.has_flag("cockpit_briefed") \
+				and get_tree().current_scene.scene_file_path == "res://main.tscn":
 			var cine := Node.new()
 			cine.name = "OpeningCinematic"
 			cine.set_script(load("res://ship/opening_cinematic.gd"))
-			cine.set("start_at", "hunger")
+			cine.set("start_at", "free")
 			get_parent().add_child.call_deferred(cine)
 
 
@@ -216,7 +217,6 @@ func _start_in_pilot_seat() -> void:
 	var seat := get_tree().get_first_node_in_group("pilot_seat")
 	if seat:
 		sit(seat)
-		seat.opening()
 
 
 func _add_key(action: String, key: Key) -> void:

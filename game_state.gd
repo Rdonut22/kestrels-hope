@@ -102,7 +102,7 @@ const SAVE_VERSION := 1
 ## Scenes you can save in (not the title screen or the intro).
 const SAVE_SCENES := ["res://main.tscn", "res://crash_site.tscn"]
 ## Flags only meant for the next scene load, never saved.
-const TRANSIENT_FLAGS := ["wake_after_crash"]
+const TRANSIENT_FLAGS := ["wake_after_crash", "crash_cinematic"]
 
 var _autosave_queued := false
 var _loading := false
@@ -155,10 +155,11 @@ const EAT_TASK := "make_something_to_eat"
 
 
 ## The opening (ship/opening_cinematic.gd) sets "opening_started"; until
-## the "Make something to eat" task is done the cockpit door and Meki's
-## repairs stay off (the scripted gate). Exploring the ship stays open.
+## Gana has checked the emergency beacon in his quarters
+## (interactables/desk_display.gd sets "beacon_checked") he can't leave the
+## quarters and the cockpit door stays shut.
 func opening_locked() -> bool:
-	return has_flag("opening_started") and not objective_done(EAT_TASK)
+	return has_flag("opening_started") and not has_flag("beacon_checked")
 
 
 # --------------------------------------------------------------- objectives
@@ -494,8 +495,6 @@ func _queue_autosave() -> void:
 
 func _process(delta: float) -> void:
 	_tick_modifiers(delta)
-	if power_restored and hale_file < HALE_FILE_CAP:
-		hale_file = minf(HALE_FILE_CAP, hale_file + delta * HALE_FILE_RATE)
 
 
 # ---------------------------------------------------------------- vitals
