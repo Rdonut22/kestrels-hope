@@ -35,10 +35,9 @@ const CLOUD_ALTS := [150.0, 182.0]
 const CAP_ANGLE := 0.42   # radians of moon covered by the detailed cap
 ## Hour of the day at the crash site when Gana wakes (day_night.gd default).
 const HOUR := 9.0
-## The landing flight is switched off for now (December 2026): confirming
-## the landing cuts straight to Gana waking in the wreck. Set true to fly it
-## again; nothing else changes.
-const FLY_LANDING := false
+## Fly the landing after INITIATE LANDING is confirmed. Set false to cut
+## straight to Gana waking in the wreck instead; nothing else changes.
+const FLY_LANDING := true
 ## The sun seen from orbit (the opening's window scene): low over the site,
 ## so the moon below is half lit, half in shadow, with a bright horizon.
 const ORBIT_HOUR := 6.4
