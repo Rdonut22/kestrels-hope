@@ -83,6 +83,7 @@ func _ready() -> void:
 	_add_key("read", KEY_R)
 	_add_key("brake", KEY_B)
 	_add_key("headlight", KEY_L)
+	Gamepad.bind_all()   # controller buttons and sticks (ui/gamepad.gd)
 	spring_arm.add_excluded_object(get_rid())
 	spring_arm.collision_mask |= CAMERA_LAYER
 	_camera_blockers.call_deferred()
@@ -225,6 +226,35 @@ func _add_key(action: String, key: Key) -> void:
 	var ev := InputEventKey.new()
 	ev.physical_keycode = key
 	InputMap.action_add_event(action, ev)
+
+func _input(event: InputEvent) -> void:
+	Gamepad.note(event)
+
+
+## The right stick turns the view (the mouse does it in the input handlers).
+func _process(delta: float) -> void:
+	if hud.is_busy() or process_mode == Node.PROCESS_MODE_DISABLED:
+		return
+	var turn := Gamepad.look(delta)
+	if turn == Vector2.ZERO:
+		return
+	if _seat:
+		if _seat.has_method("captures_look") and _seat.captures_look():
+			return
+		var lim := Vector4(1.1, 1.1, 0.5, 0.45)
+		if _seat.has_method("look_limits"):
+			lim = _seat.look_limits()
+		_sit_look.x = clampf(_sit_look.x + turn.x, -lim.x, lim.y)
+		_sit_look.y = clampf(_sit_look.y + turn.y, -lim.z, lim.w)
+		_aim_sit_cam()
+	elif _bike:
+		_ride_look.x = clampf(_ride_look.x + turn.x, -1.7, 1.7)
+		_ride_look.y = clampf(_ride_look.y + turn.y, -0.7, 0.55)
+		_look_idle = 0.0
+	elif not _cooking:
+		pivot.rotate_y(turn.x)
+		pivot.rotation.x = clamp(pivot.rotation.x + turn.y, deg_to_rad(-60), deg_to_rad(30))
+
 
 func _unhandled_input(event: InputEvent) -> void:
 	if hud.is_busy():

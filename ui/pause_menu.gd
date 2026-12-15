@@ -24,6 +24,11 @@ func _ready() -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if not event.is_action_pressed("ui_cancel"):
 		return
+	# A controller's back button (east) only closes the menu; Start opens it
+	# (ui/gamepad.gd), so braking or backing out of a screen never pauses.
+	if event is InputEventJoypadButton and (event as InputEventJoypadButton).button_index != JOY_BUTTON_START \
+			and not _root.visible:
+		return
 	var scene := get_tree().current_scene
 	if scene == null or scene.scene_file_path in NO_PAUSE:
 		return
@@ -43,7 +48,7 @@ func pause() -> void:
 	_backdrop.texture = ImageTexture.create_from_image(get_viewport().get_texture().get_image())
 	get_viewport().disable_3d = true
 	_save.disabled = not Game.state().can_save()
-	_hint.text = "Esc to resume"
+	_hint.text = "%s to resume" % (Gamepad.button_name(JOY_BUTTON_B) if Gamepad.using_pad else "Esc")
 	_root.show()
 
 

@@ -7,7 +7,8 @@ extends Interactable
 ##
 ## The throttle is worked by hand: look at it, hold W to take hold of it
 ## and push the mouse forward to drive it up its slot (the camera stays put
-## while you hold it). It gets stiffer the further it goes.
+## while you hold it). It gets stiffer the further it goes. On a controller:
+## hold the right trigger and push the right stick up.
 ##
 ##   before the reroute   it fights back: past about 40% the engine
 ##                        struggles and dies, the lever snaps back down, and
@@ -27,6 +28,9 @@ const STALL_AT := 0.42
 const SPRING := 0.6
 ## How fast it returns when let go (without power), per second.
 const RETURN_SPEED := 3.0
+## The right stick held fully up pushes like this many pixels of mouse a
+## second (ui/gamepad.gd: hold the right trigger to take hold).
+const STICK_PX := 700.0
 const STRUGGLE := "res://audio/sfx/engine_struggle.ogg"
 const RUMBLE := "res://audio/sfx/engine_rumble.ogg"
 
@@ -178,8 +182,13 @@ func _angle_to_throttle(cam: Camera3D, fwd: Vector3) -> float:
 ## stays where it's left and the engine follows it.
 func _work_throttle(delta: float) -> void:
 	var powered: bool = _panel().systems_on()
-	if _grip and not Input.is_action_pressed("move_forward"):
+	if _grip and not _holding():
 		_grip = false
+	# On a controller: hold the right trigger, push the right stick up.
+	if _grip and InputMap.has_action("look_up"):
+		var stick := Input.get_axis("look_down", "look_up")
+		if absf(stick) > 0.0:
+			_push_throttle(stick * STICK_PX * delta)
 	if powered:
 		if _throttle > 0.0:
 			_accelerate(_throttle)
@@ -198,6 +207,16 @@ func _work_throttle(delta: float) -> void:
 		_throttle = maxf(0.0, _throttle - RETURN_SPEED * delta)
 		_strain_sound(0.0)
 	_pose_throttle()
+
+
+## Taking hold: W, or a controller's right trigger.
+func _holding() -> bool:
+	return Input.is_action_pressed("move_forward") or (InputMap.has_action("grip") and Input.is_action_pressed("grip"))
+
+
+## While the throttle's held the right stick pushes it, not the view.
+func captures_look() -> bool:
+	return _grip
 
 
 ## Mouse forward pushes it up: each pixel moves it less the higher it is
@@ -311,7 +330,7 @@ func seated_input(_player_node: Node, event: InputEvent) -> bool:
 			_push_throttle(-(event as InputEventMouseMotion).screen_relative.y)
 			return true
 		return not event.is_action_pressed("jump") and not event.is_action_pressed("move_back")
-	if event.is_action_pressed("move_forward") and _looking == "throttle":
+	if (event.is_action_pressed("move_forward") or event.is_action_pressed("grip")) and _looking == "throttle":
 		_grip = true
 		return true
 	if not event.is_action_pressed("interact"):

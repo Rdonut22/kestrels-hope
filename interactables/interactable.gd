@@ -121,6 +121,7 @@ func _show_key(on: bool) -> void:
 		cap.modulate = Color(1, 1, 1, 0.92)
 		_key.add_child(cap)
 		var e := Label3D.new()
+		e.name = "Key"
 		e.text = "E"
 		e.font = preload("res://ui/fonts/JetBrainsMono-Bold.ttf")
 		e.font_size = 34
@@ -132,6 +133,8 @@ func _show_key(on: bool) -> void:
 		e.no_depth_test = true
 		e.render_priority = 11
 		_key.add_child(e)
+	# The E key, or the use button of the controller in hand (ui/gamepad.gd).
+	(_key.get_node("Key") as Label3D).text = Gamepad.label("interact", "E")
 	_key.global_position = _key_spot()
 	_key.visible = true
 

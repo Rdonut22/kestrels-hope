@@ -47,6 +47,7 @@ func _ready() -> void:
 			var ev := InputEventKey.new()
 			ev.physical_keycode = a[1]
 			InputMap.action_add_event(a[0], ev)
+		Gamepad.bind(a[0])
 	_build_ui_viewport()
 	_build_view()
 	_panel = DiscoveriesPanel.new()

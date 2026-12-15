@@ -73,6 +73,7 @@ func _ready() -> void:
 		var ev := InputEventKey.new()
 		ev.physical_keycode = KEY_V
 		InputMap.action_add_event(ACTION, ev)
+	Gamepad.bind(ACTION)
 	# Everything sits in a clipping box; folding shrinks it to the ring.
 	_clip = Control.new()
 	_clip.name = "Clip"
