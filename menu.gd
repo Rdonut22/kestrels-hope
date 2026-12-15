@@ -17,6 +17,9 @@ var _music: AudioStreamPlayer
 var _t := 0.0
 var _starting := false
 var _buttons: Array[Button] = []
+## The save Load Game picked ("": the game in progress, for Continue).
+var _load_path := ""
+var _saves: SaveScreen
 
 
 func _ready() -> void:
@@ -291,7 +294,8 @@ func _build_ui() -> void:
 	var gap := Control.new()
 	gap.custom_minimum_size = Vector2(0, 34)
 	box.add_child(gap)
-	for item in [["Continue", _on_continue, Game.state().has_save()], ["New Game", _on_new_game, true],
+	for item in [["Continue", _on_continue, Game.state().has_save()],
+			["Load Game", _on_load_game, not Game.state().list_saves().is_empty()], ["New Game", _on_new_game, true],
 			["Crash Site (preview)", _on_crash_site, true], ["Quit", _on_quit, true]]:
 		var b := Button.new()
 		b.text = item[0]
@@ -328,7 +332,7 @@ func _build_ui() -> void:
 ## (ui/gamepad.gd). With the mouse they stay unfocusable, as before.
 func _input(event: InputEvent) -> void:
 	var pad := event is InputEventJoypadButton or (event is InputEventJoypadMotion and absf((event as InputEventJoypadMotion).axis_value) > 0.5)
-	if not pad or _buttons.is_empty() or _starting:
+	if not pad or _buttons.is_empty() or _starting or is_instance_valid(_saves):
 		return
 	if get_viewport().gui_get_focus_owner() == null:
 		for b in _buttons:
@@ -364,7 +368,7 @@ func _go(scene: String, load_save := false) -> void:
 	# Let the black screen and "Loading" draw before the load takes over.
 	await get_tree().process_frame
 	await get_tree().process_frame
-	if load_save and Game.state().load_game():
+	if load_save and Game.state().load_game(_load_path):
 		return
 	if load_save:
 		Game.state().reset()
@@ -388,7 +392,20 @@ func _on_new_game() -> void:
 
 func _on_continue() -> void:
 	get_tree().root.remove_meta("preview")
+	_load_path = ""
 	_go("res://intro.tscn", true)
+
+
+## The save/load screen (ui/save_menu/save_screen.gd) over the title.
+func _on_load_game() -> void:
+	if is_instance_valid(_saves) or _starting:
+		return
+	_saves = SaveScreen.open(self, SaveScreen.Mode.LOAD)
+	_saves.load_chosen.connect(func(path: String) -> void:
+		_saves.close()
+		get_tree().root.remove_meta("preview")
+		_load_path = path
+		_go("res://intro.tscn", true))
 
 
 func _on_crash_site() -> void:

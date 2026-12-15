@@ -11,7 +11,10 @@ var _root: Control
 var _backdrop: TextureRect
 var _resume: Button
 var _save: Button
+var _load: Button
 var _hint: Label
+var _box: Control
+var _saves: SaveScreen
 
 
 func _ready() -> void:
@@ -22,7 +25,7 @@ func _ready() -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if not event.is_action_pressed("ui_cancel"):
+	if not event.is_action_pressed("ui_cancel") or is_instance_valid(_saves):
 		return
 	# A controller's back button (east) only closes the menu; Start opens it
 	# (ui/gamepad.gd), so braking or backing out of a screen never pauses.
@@ -48,11 +51,15 @@ func pause() -> void:
 	_backdrop.texture = ImageTexture.create_from_image(get_viewport().get_texture().get_image())
 	get_viewport().disable_3d = true
 	_save.disabled = not Game.state().can_save()
+	_load.disabled = Game.state().list_saves().is_empty()
+	_box.show()
 	_hint.text = "%s to resume" % (Gamepad.button_name(JOY_BUTTON_B) if Gamepad.using_pad else "Esc")
 	_root.show()
 
 
 func resume() -> void:
+	if is_instance_valid(_saves):
+		_saves.queue_free()
 	get_viewport().disable_3d = false
 	_backdrop.texture = null
 	_root.hide()
@@ -60,8 +67,30 @@ func resume() -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
 
-func _save_game() -> void:
-	_hint.text = "Game saved" if Game.state().save_game() else "Can't save right now"
+## Opens the save/load screen (ui/save_menu/save_screen.gd) over the paused
+## game, the menu hidden while it's up.
+func _open_saves(mode: SaveScreen.Mode) -> void:
+	if is_instance_valid(_saves):
+		return
+	_box.hide()
+	_saves = SaveScreen.open(self, mode, true)
+	_saves.closed.connect(func() -> void:
+		_box.show()
+		_save.disabled = not Game.state().can_save()
+		_load.disabled = Game.state().list_saves().is_empty())
+	_saves.load_chosen.connect(_load_save)
+
+
+func _load_save(path: String) -> void:
+	if is_instance_valid(_saves):
+		_saves.queue_free()
+	get_viewport().disable_3d = false
+	_backdrop.texture = null
+	_root.hide()
+	get_tree().paused = false
+	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	if not Game.state().load_game(path):
+		push_warning("Couldn't load %s" % path)
 
 
 func _quit_to_menu() -> void:
@@ -96,6 +125,7 @@ func _build() -> void:
 	box.alignment = BoxContainer.ALIGNMENT_CENTER
 	box.add_theme_constant_override("separation", 8)
 	center.add_child(box)
+	_box = center
 	var title := Label.new()
 	title.text = "PAUSED"
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -109,7 +139,8 @@ func _build() -> void:
 	gap.custom_minimum_size = Vector2(0, 18)
 	box.add_child(gap)
 	var shots := func() -> void: (load("res://ui/screenshot.gd") as GDScript).call("open_folder")
-	for item in [["Resume", resume], ["Save Game", _save_game], ["Screenshots", shots], ["Quit to Menu", _quit_to_menu], ["Quit Game", get_tree().quit]]:
+	for item in [["Resume", resume], ["Save Game", _open_saves.bind(SaveScreen.Mode.SAVE)],
+			["Load Game", _open_saves.bind(SaveScreen.Mode.LOAD)], ["Screenshots", shots], ["Quit to Menu", _quit_to_menu], ["Quit Game", get_tree().quit]]:
 		var b := Button.new()
 		b.text = item[0]
 		b.flat = true
@@ -128,6 +159,8 @@ func _build() -> void:
 			_resume = b
 		if item[0] == "Save Game":
 			_save = b
+		if item[0] == "Load Game":
+			_load = b
 	var hint := Label.new()
 	_hint = hint
 	hint.text = "Esc to resume"

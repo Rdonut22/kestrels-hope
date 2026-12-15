@@ -6,6 +6,11 @@ extends Node
 ## of day. Saved from the pause menu, automatically whenever the story moves
 ## on (a flag, an item, Meki or the power), and on Quit to Menu; loaded by
 ## Continue on the title screen.
+##
+## Named saves (the save/load screen, ui/save_menu/save_screen.gd) are extra
+## files in user://saves/, one per save, in the same format plus a name, the
+## place (SavePlaces) and the play time. The single autosave above stays the
+## game in progress: Continue still loads it, and it's listed as CURRENT.
 
 signal meki_online_changed(online: bool)
 signal power_restored_changed(on: bool)
@@ -98,11 +103,17 @@ var stores := STORES.duplicate()
 var at_counter := {}
 
 const SAVE_PATH := "user://savegame.json"
+## Where named saves go (a test points this somewhere of its own).
+var saves_dir := "user://saves"
 const SAVE_VERSION := 1
 ## Scenes you can save in (not the title screen or the intro).
 const SAVE_SCENES := ["res://main.tscn", "res://crash_site.tscn"]
 ## Flags only meant for the next scene load, never saved.
 const TRANSIENT_FLAGS := ["wake_after_crash", "crash_cinematic"]
+
+## Seconds played in this game (counted while playing, not paused or on the
+## title screen), shown on save cards.
+var play_time := 0.0
 
 var _autosave_queued := false
 var _loading := false
@@ -132,6 +143,7 @@ func reset() -> void:
 	flags.clear()
 	hale_file = 0.0
 	day = 1
+	play_time = 0.0
 	cut_vines.clear()
 	objectives.clear()
 	objective_focus = ""
@@ -366,6 +378,11 @@ func can_save() -> bool:
 func save_game() -> bool:
 	if _loading or not can_save():
 		return false
+	return _write(SAVE_PATH, _save_data())
+
+
+## Everything a save holds, from the game as it is now (can_save() first).
+func _save_data() -> Dictionary:
 	var scene := get_tree().current_scene
 	var player: Node3D = scene.get_node("Player")
 	var pivot: Node3D = player.get_node("CameraPivot")
@@ -380,6 +397,8 @@ func save_game() -> bool:
 		"items": Array(items),
 		"hale_file": hale_file,
 		"day": day,
+		"play_time": play_time,
+		"place": String(SavePlaces.at(scene.scene_file_path, player.global_position)["id"]),
 		"cut_vines": Array(cut_vines),
 		"objectives": objectives,
 		"objective_focus": objective_focus,
@@ -403,12 +422,107 @@ func save_game() -> bool:
 	var clock := get_tree().get_first_node_in_group("day_night")
 	if clock:
 		data["hour"] = clock.get("hour")
-	var file := FileAccess.open(SAVE_PATH, FileAccess.WRITE)
+	return data
+
+
+func _write(path: String, data: Dictionary) -> bool:
+	var file := FileAccess.open(path, FileAccess.WRITE)
 	if file == null:
 		push_warning("Couldn't write the save file: %s" % error_string(FileAccess.get_open_error()))
 		return false
 	file.store_string(JSON.stringify(data, "\t"))
 	return true
+
+
+# ---------------------------------------------------------------- named saves
+
+## Every save to show on the save/load screen, the autosave (CURRENT) first,
+## then the named saves, newest first. Each: path, name, place (SavePlaces
+## entry), day, saved_at ("YYYY-MM-DD HH:MM:SS"), play_time (s), current.
+func list_saves(include_current := true) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	var named: Array[Dictionary] = []
+	for f in DirAccess.get_files_at(saves_dir):
+		if f.ends_with(".json"):
+			var info := _slot_info(saves_dir.path_join(f))
+			if not info.is_empty():
+				named.append(info)
+	named.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return String(a["saved_at"]) > String(b["saved_at"]))
+	if include_current:
+		var cur := _slot_info(SAVE_PATH)
+		if not cur.is_empty():
+			cur["current"] = true
+			out.append(cur)
+	out.append_array(named)
+	return out
+
+
+## Saves the game as a new named save. Returns its path ("" if saving isn't
+## possible right now).
+func save_new() -> String:
+	if _loading or not can_save():
+		return ""
+	DirAccess.make_dir_recursive_absolute(saves_dir)
+	var stamp := Time.get_datetime_string_from_system(false, false).replace(":", "").replace("-", "").replace("T", "_")
+	var path := saves_dir.path_join("save_%s.json" % stamp)
+	var n := 2
+	while FileAccess.file_exists(path):
+		path = saves_dir.path_join("save_%s_%d.json" % [stamp, n])
+		n += 1
+	return path if _write(path, _save_data()) else ""
+
+
+## Saves the game over a named save, keeping its name if it was renamed.
+func save_over(path: String) -> bool:
+	if _loading or not can_save() or not _is_named(path):
+		return false
+	var data := _save_data()
+	var old := _read_save(path)
+	if old.has("name"):
+		data["name"] = old["name"]
+	return _write(path, data)
+
+
+## Gives a named save a name of its own ("" goes back to the place's name).
+func rename_save(path: String, new_name: String) -> bool:
+	var data := _read_save(path)
+	if data.is_empty() or not _is_named(path):
+		return false
+	new_name = new_name.strip_edges().left(32)
+	if new_name.is_empty():
+		data.erase("name")
+	else:
+		data["name"] = new_name
+	return _write(path, data)
+
+
+## Deletes a named save (never the autosave).
+func delete_save(path: String) -> bool:
+	return _is_named(path) and FileAccess.file_exists(path) and DirAccess.remove_absolute(path) == OK
+
+
+func _is_named(path: String) -> bool:
+	return path.get_base_dir() == saves_dir and path.ends_with(".json")
+
+
+func _slot_info(path: String) -> Dictionary:
+	var data := _read_save(path)
+	if data.is_empty():
+		return {}
+	var place: Dictionary = SavePlaces.by_id(String(data.get("place", "")))
+	# Saves from before places: aboard or at the wreck was all there was.
+	if not data.has("place"):
+		var pos: Array = data.get("player", {}).get("position", [0, 0, 0])
+		place = SavePlaces.at(String(data.get("scene", "")), Vector3(pos[0], pos[1], pos[2]) if pos.size() == 3 else Vector3.ZERO)
+	return {
+		"path": path,
+		"name": String(data.get("name", place["name"])),
+		"place": place,
+		"day": int(data.get("day", 1)),
+		"saved_at": String(data.get("saved_at", "")),
+		"play_time": float(data.get("play_time", 0.0)),
+		"current": false,
+	}
 
 
 ## When and where the save was made, for the title screen ({} if none).
@@ -421,8 +535,8 @@ func save_info() -> Dictionary:
 
 ## Restores the saved game and loads its scene. Returns false if there's no
 ## usable save.
-func load_game() -> bool:
-	var data := _read_save()
+func load_game(path := "") -> bool:
+	var data := _read_save(path if not path.is_empty() else SAVE_PATH)
 	if data.is_empty() or not ResourceLoader.exists(data.get("scene", "")):
 		return false
 	_loading = true
@@ -433,6 +547,7 @@ func load_game() -> bool:
 		items.append(String(id))
 	hale_file = data.get("hale_file", 0.0)
 	day = int(data.get("day", 1))
+	play_time = float(data.get("play_time", 0.0))
 	for id in data.get("cut_vines", []):
 		cut_vines.append(String(id))
 	for f in data.get("flags", []):
@@ -477,10 +592,10 @@ func load_game() -> bool:
 	return true
 
 
-func _read_save() -> Dictionary:
-	if not has_save():
+func _read_save(path := SAVE_PATH) -> Dictionary:
+	if not FileAccess.file_exists(path):
 		return {}
-	var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(SAVE_PATH))
+	var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(path))
 	if not parsed is Dictionary or int((parsed as Dictionary).get("version", 0)) > SAVE_VERSION:
 		return {}
 	return parsed
@@ -498,6 +613,10 @@ func _queue_autosave() -> void:
 
 func _process(delta: float) -> void:
 	_tick_modifiers(delta)
+	var tree := get_tree()
+	if not tree.paused and tree.current_scene and tree.current_scene.scene_file_path in SAVE_SCENES \
+			and not tree.root.has_meta("preview"):
+		play_time += delta
 
 
 # ---------------------------------------------------------------- vitals
