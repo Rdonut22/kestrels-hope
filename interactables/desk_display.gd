@@ -125,13 +125,31 @@ func _screen_ui() -> Control:
 	_status = _label(ui, "● TRANSMITTING", 22, RED, Vector2(SCREEN_PX.x - 250, 70))
 	_label(ui, "SENT %d DAYS AGO      REPEATS %s" % [SENT_DAYS, _thousands(SENT_DAYS * 24)], 20, AMBER_DIM, Vector2(36, 110))
 	_rule(ui, 146)
-	var msg := "> " + "\n> ".join(PackedStringArray(TRANSMISSION))
-	_label(ui, msg.to_upper(), 23, AMBER, Vector2(36, 164), w)
+	var lines := PackedStringArray()
+	for line in TRANSMISSION:
+		lines.append_array(_wrap("> " + String(line).to_upper(), 44, "  "))
+	_label(ui, "\n".join(lines), 23, AMBER, Vector2(36, 164), w)
 	_rule(ui, 330)
 	_label(ui, "REPLIES RECEIVED: 0", 22, AMBER_DIM, Vector2(36, 348))
 	_reply = _label(ui, "NO REPLY", 44, RED, Vector2(36, 384))
 	_cursor = _label(ui, "_", 44, RED, Vector2(36 + 9 * 26.5, 384))
 	return ui
+
+
+## Word-wraps `text` to `cols` characters (the screen font is monospaced),
+## indenting the follow-on lines.
+func _wrap(text: String, cols: int, indent: String) -> PackedStringArray:
+	var out := PackedStringArray()
+	var cur := ""
+	for word in text.split(" "):
+		if cur != "" and cur.length() + 1 + word.length() > cols:
+			out.append(cur)
+			cur = indent + word
+		else:
+			cur = word if cur == "" else cur + " " + word
+	if cur != "":
+		out.append(cur)
+	return out
 
 
 func _thousands(n: int) -> String:
