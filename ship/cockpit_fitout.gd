@@ -619,6 +619,10 @@ const THROTTLE_ANGLE := Vector2(20.0, 52.0)
 const THROTTLE_GRIP := Vector3(-0.28, 0.5, 0.72)
 const SYSTEM_HEADS := [Vector3(0.0, 0.3, 0.88), Vector3(0.3, 0.79, 0.44)]
 
+## The console cut in two (tools/split_console.gd makes these).
+const CONSOLE_BODY := "res://ship/models/center_console/console_body.res"
+const CONSOLE_THROTTLE := "res://ship/models/center_console/console_throttle.res"
+
 static var _split_cache := {}
 
 
@@ -630,10 +634,17 @@ func _throttle(console: Node3D) -> void:
 	if found.is_empty():
 		return
 	var mi := found[0] as MeshInstance3D
-	var parts := split_throttle(mi.mesh)
-	if parts.is_empty():
+	# The halves tools/split_console.gd saved; cutting here is the fallback.
+	var mat := mi.get_active_material(0)
+	var parts := []
+	if ResourceLoader.exists(CONSOLE_BODY) and ResourceLoader.exists(CONSOLE_THROTTLE):
+		parts = [load(CONSOLE_BODY), load(CONSOLE_THROTTLE)]
+	else:
+		parts = split_throttle(mi.mesh)
+	if parts.size() != 2:
 		return
 	mi.mesh = parts[0]
+	mi.material_override = mat
 	var pivot := Node3D.new()
 	pivot.name = "Throttle"
 	pivot.position = Vector3(0, THROTTLE_AXIS.x, THROTTLE_AXIS.y)
@@ -642,6 +653,7 @@ func _throttle(console: Node3D) -> void:
 	var lever := MeshInstance3D.new()
 	lever.name = "Lever"
 	lever.mesh = parts[1]
+	lever.material_override = mat
 	lever.position = -pivot.position
 	pivot.add_child(lever)
 	var grip := Marker3D.new()
