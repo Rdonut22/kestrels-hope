@@ -5,7 +5,7 @@
 [resource]
 render_priority = 0
 shader = ExtResource("1_xve08")
-shader_parameter/albedo = Color(0.09985284, 0.80363095, 0.9546871, 1)
+shader_parameter/albedo = Color(0.09985282, 0.80363095, 0.9546871, 1)
 shader_parameter/flap_speed = 18.0
 shader_parameter/flap_angle = 0.9
 shader_parameter/hinge_x = -0.021
