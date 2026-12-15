@@ -221,9 +221,25 @@ func _hud() -> Node:
 
 # ---------- seat ----------
 
-## Where console lever i is (world), for the pilot seat's look-at checks.
+## Where console lever i is (world), for the pilot seat's look-at checks:
+## the console model's own levers (0 the throttle's grip, which moves; 1
+## and 2 the systems levers' heads), else the hidden switch levers.
 func lever_point(i: int) -> Vector3:
+	if i == 0:
+		var t := throttle()
+		if t:
+			return (t.get_node("Grip") as Node3D).global_position
+	else:
+		var heads := get_tree().get_nodes_in_group("system_lever")
+		if heads.size() >= i:
+			return (heads[i - 1] as Node3D).global_position
 	return _levers[i].global_position
+
+
+## The console's throttle pivot (ship/cockpit_fitout.gd): rotation.x from
+## CockpitFitout.THROTTLE_REST (back) to THROTTLE_FULL (pushed up).
+func throttle() -> Node3D:
+	return get_tree().get_first_node_in_group("throttle_lever") as Node3D
 
 
 func systems_on() -> bool:

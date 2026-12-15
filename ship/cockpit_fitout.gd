@@ -589,10 +589,154 @@ func _pedestal() -> void:
 	console.scale = Vector3.ONE * CONSOLE_SCALE
 	console.position = c + Vector3(0, CONSOLE_RAISE + CONSOLE_HALF.y * CONSOLE_SCALE, 0)
 	node.add_child(console)
+	_throttle(console)
 	# The plinth it's raised on: a dark steel base, a little inset, with a
 	# worn top lip.
 	_box(node, "Plinth", c + Vector3(0, CONSOLE_RAISE / 2, 0), Vector3(s.x - 0.06, CONSOLE_RAISE, s.z - 0.06), mats["steel_edge"])
 	_box(node, "PlinthLip", c + Vector3(0, CONSOLE_RAISE - 0.008, 0), Vector3(s.x - 0.02, 0.016, s.z - 0.02), mats["rubber"])
+
+
+## The console model's lever quadrant (model units, the model's own axes:
+## +Z toward the seats). Its top is a drum: the three slots follow arcs
+## round an axis along X through THROTTLE_AXIS (y, z), and each lever stands
+## out of its slot. The left lever (toward the pilot, the T grip) is the
+## throttle: it is cut out of the model at load and swings round that axis,
+## so its foot rides along the slot. Its angle out of the model's pose:
+## THROTTLE_REST pulled back (idle), THROTTLE_FULL pushed up to the stop.
+const THROTTLE_AXIS := Vector2(-0.604, -0.121)
+const THROTTLE_REST := 0.36
+const THROTTLE_FULL := -0.5
+## Which of the model's vertices are the throttle: across the left slot,
+## out past the slot floor, inside this angle round the axis (degrees from
+## straight up, toward the seats). The grip is wider than the shaft.
+const THROTTLE_X := Vector2(-0.36, -0.21)
+const THROTTLE_GRIP_X := Vector2(-0.46, -0.17)
+const THROTTLE_R := 0.74
+const THROTTLE_GRIP_R := 0.85
+const THROTTLE_ANGLE := Vector2(20.0, 52.0)
+## The grip's middle in the model's pose (the seat looks for it), and the
+## other two levers' heads (systems, still part of the model).
+const THROTTLE_GRIP := Vector3(-0.28, 0.5, 0.72)
+const SYSTEM_HEADS := [Vector3(0.0, 0.3, 0.88), Vector3(0.3, 0.79, 0.44)]
+
+static var _split_cache := {}
+
+
+## The console with the throttle cut out of it, and the throttle on its own
+## pivot (group "throttle_lever", with a "Grip" marker), plus markers on the
+## systems levers' heads (group "system_lever"). Crashed: left pushed up.
+func _throttle(console: Node3D) -> void:
+	var found := console.find_children("*", "MeshInstance3D", true, false)
+	if found.is_empty():
+		return
+	var mi := found[0] as MeshInstance3D
+	var parts := split_throttle(mi.mesh)
+	if parts.is_empty():
+		return
+	mi.mesh = parts[0]
+	var pivot := Node3D.new()
+	pivot.name = "Throttle"
+	pivot.position = Vector3(0, THROTTLE_AXIS.x, THROTTLE_AXIS.y)
+	pivot.add_to_group("throttle_lever")
+	mi.add_child(pivot)
+	var lever := MeshInstance3D.new()
+	lever.name = "Lever"
+	lever.mesh = parts[1]
+	lever.position = -pivot.position
+	pivot.add_child(lever)
+	var grip := Marker3D.new()
+	grip.name = "Grip"
+	grip.position = THROTTLE_GRIP - pivot.position
+	pivot.add_child(grip)
+	pivot.rotation.x = THROTTLE_FULL if crashed else THROTTLE_REST
+	_throttle_gaiter(mi)
+	for i in SYSTEM_HEADS.size():
+		var head := Marker3D.new()
+		head.name = "SystemLever%d" % (i + 1)
+		head.position = SYSTEM_HEADS[i]
+		head.add_to_group("system_lever")
+		mi.add_child(head)
+
+
+## A dark rubber gaiter along the throttle's slot, just over the slot floor:
+## the lever's foot passes through it, and it hides the hole the cut-out
+## lever leaves in the model. Model units, on the drum round THROTTLE_AXIS.
+const GAITER_X := Vector2(-0.345, -0.215)
+const GAITER_R := 0.708
+const GAITER_ANGLE := Vector2(3.0, 70.0)
+
+
+func _throttle_gaiter(parent: Node3D) -> void:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var steps := 24
+	var at := func(a_deg: float, x: float) -> Vector3:
+		var a := deg_to_rad(a_deg)
+		return Vector3(x, THROTTLE_AXIS.x + cos(a) * GAITER_R, THROTTLE_AXIS.y + sin(a) * GAITER_R)
+	for s in steps:
+		var a0 := lerpf(GAITER_ANGLE.x, GAITER_ANGLE.y, float(s) / steps)
+		var a1 := lerpf(GAITER_ANGLE.x, GAITER_ANGLE.y, float(s + 1) / steps)
+		var p00: Vector3 = at.call(a0, GAITER_X.x)
+		var p01: Vector3 = at.call(a0, GAITER_X.y)
+		var p10: Vector3 = at.call(a1, GAITER_X.x)
+		var p11: Vector3 = at.call(a1, GAITER_X.y)
+		var n0 := Vector3(0, cos(deg_to_rad(a0)), sin(deg_to_rad(a0)))
+		var n1 := Vector3(0, cos(deg_to_rad(a1)), sin(deg_to_rad(a1)))
+		for v in [[p00, n0], [p01, n0], [p11, n1], [p00, n0], [p11, n1], [p10, n1]]:
+			st.set_normal(v[1])
+			st.add_vertex(v[0])
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color(0.05, 0.05, 0.05)
+	mat.roughness = 0.85
+	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	var gaiter := MeshInstance3D.new()
+	gaiter.name = "ThrottleGaiter"
+	gaiter.mesh = st.commit()
+	gaiter.material_override = mat
+	parent.add_child(gaiter)
+
+
+## Splits the console mesh into [the console without its throttle, the
+## throttle]: both share the model's vertices and material, each keeps
+## only its own triangles. Cached: the ship and the crash site share it.
+static func split_throttle(mesh: Mesh) -> Array:
+	if _split_cache.has(mesh.resource_path) and mesh.resource_path != "":
+		return _split_cache[mesh.resource_path]
+	if not mesh is ArrayMesh or mesh.get_surface_count() != 1:
+		return []
+	var arrays := mesh.surface_get_arrays(0)
+	var verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	var idx: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+	var on := PackedByteArray()
+	on.resize(verts.size())
+	for i in verts.size():
+		var p := verts[i]
+		var dy := p.y - THROTTLE_AXIS.x
+		var dz := p.z - THROTTLE_AXIS.y
+		var r := sqrt(dy * dy + dz * dz)
+		var a := rad_to_deg(atan2(dz, dy))
+		var xs := THROTTLE_GRIP_X if r > THROTTLE_GRIP_R else THROTTLE_X
+		on[i] = 1 if (r > THROTTLE_R and a > THROTTLE_ANGLE.x and a < THROTTLE_ANGLE.y
+				and p.x > xs.x and p.x < xs.y) else 0
+	var rest := PackedInt32Array()
+	var lever := PackedInt32Array()
+	for t in range(0, idx.size(), 3):
+		if on[idx[t]] and on[idx[t + 1]] and on[idx[t + 2]]:
+			lever.append_array([idx[t], idx[t + 1], idx[t + 2]])
+		else:
+			rest.append_array([idx[t], idx[t + 1], idx[t + 2]])
+	var mat := mesh.surface_get_material(0)
+	var out := []
+	for part in [rest, lever]:
+		var a2 := arrays.duplicate()
+		a2[Mesh.ARRAY_INDEX] = part
+		var am := ArrayMesh.new()
+		am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a2)
+		am.surface_set_material(0, mat)
+		out.append(am)
+	if mesh.resource_path != "":
+		_split_cache[mesh.resource_path] = out
+	return out
 
 
 ## The pedestal top: tilted up toward the dash.

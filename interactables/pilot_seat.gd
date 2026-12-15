@@ -1,19 +1,32 @@
 extends Interactable
 
 ## The pilot's chair. Sitting gives a first-person view of the dashboard and
-## the center console; Space stands up. The console's left lever is the
-## throttle, the other two are the ship's systems. Whatever you look at
-## lights up:
+## the center console; Space stands up. The console's left lever (the T
+## grip, toward the pilot) is the throttle, the other two are the ship's
+## systems. Whatever you look at lights up.
 ##
-##   before the reroute   throttle: [E] the engine struggles and dies, and
+## The throttle is worked by hand: look at it, hold W to take hold of it
+## and push the mouse forward to drive it up its slot (the camera stays put
+## while you hold it). It gets stiffer the further it goes.
+##
+##   before the reroute   it fights back: past about 40% the engine
+##                        struggles and dies, the lever snaps back down, and
 ##                        Meki sends Gana to engineering (flag "meki_waiting").
-##   power restored       systems: [E] turn everything on (cockpit_panel.gd).
-##   everything on        throttle: [hold E] a little acceleration, then the
-##                        landing cinematic (world/crash_landing.gd, in the
-##                        crash site scene).
+##                        Let go early and it springs back down.
+##   power restored       systems: [E] turn everything on (cockpit_panel.gd),
+##                        and Meki says to ease the throttle up.
+##   everything on        it holds where you leave it; the engine spools up
+##                        with it, and at the top stop the landing cinematic
+##                        starts (world/crash_landing.gd, in the crash site).
 
 const LOOK_ANGLE := deg_to_rad(11.0)
-const THROTTLE_SECS := 3.5
+## Throttle travel per pixel of mouse pushed forward, before resistance.
+const PUSH_PER_PX := 0.0016
+## Without power: where it stalls, and how hard it pulls back while held.
+const STALL_AT := 0.42
+const SPRING := 0.6
+## How fast it returns when let go (without power), per second.
+const RETURN_SPEED := 3.0
 const STRUGGLE := "res://audio/sfx/engine_struggle.ogg"
 const RUMBLE := "res://audio/sfx/engine_rumble.ogg"
 
@@ -25,7 +38,9 @@ var _target := Vector3.ZERO
 var _player: Node
 var _looking := ""   # "throttle", "systems" or ""
 var _busy := false
-var _throttle := 0.0
+var _throttle := 0.0   # 0 back (idle) .. 1 pushed to the top stop
+var _grip := false
+var _strain: AudioStreamPlayer
 var _ring: MeshInstance3D
 var _ring_mat: StandardMaterial3D
 var _sfx: AudioStreamPlayer
@@ -79,6 +94,8 @@ func on_stand(_player_node: Node) -> void:
 	_player = null
 	_eye = Vector3.ZERO
 	_target = Vector3.ZERO
+	_grip = false
+	_strain_sound(0.0)
 	_set_look("")
 
 
@@ -90,6 +107,13 @@ func stand_position() -> Transform3D:
 
 
 # ---------- looking at the console ----------
+
+## Seated mouse-look range (player.gd): yaw right, yaw left, pitch down,
+## pitch up. Wider than a couch to the right and down, so the throttle
+## (pulled back beside the seat) is in reach.
+func look_limits() -> Vector4:
+	return Vector4(1.4, 1.1, 0.8, 0.45)
+
 
 func _sit_cam() -> Camera3D:
 	return _player.get("_sit_cam") as Camera3D if _player else null
@@ -104,36 +128,117 @@ func _process(delta: float) -> void:
 	var cam := _sit_cam()
 	if not panel or not cam or not panel.has_method("lever_point"):
 		return
-	var look := ""
-	var fwd := -cam.global_basis.z
 	var gs := Game.state()
-	# Whichever usable lever is nearest the middle of the view.
-	var best := LOOK_ANGLE
-	if not gs.power_restored or panel.systems_on():
-		var a: float = fwd.angle_to(panel.lever_point(0) - cam.global_position)
-		if a < best:
-			best = a
-			look = "throttle"
-	if gs.power_restored and not panel.systems_on():
-		var sys_at: Vector3 = (panel.lever_point(1) + panel.lever_point(2)) * 0.5
-		var a: float = fwd.angle_to(sys_at - cam.global_position)
-		if a < best:
-			best = a
-			look = "systems"
+	var look := ""
+	if _grip:
+		look = "throttle"
+	else:
+		var fwd := -cam.global_basis.z
+		# Whichever usable lever is nearest the middle of the view.
+		var best := LOOK_ANGLE
+		if not gs.power_restored or panel.systems_on():
+			var a: float = _angle_to_throttle(cam, fwd)
+			if a < best:
+				best = a
+				look = "throttle"
+		if gs.power_restored and not panel.systems_on():
+			var sys_at: Vector3 = (panel.lever_point(1) + panel.lever_point(2)) * 0.5
+			var a: float = fwd.angle_to(sys_at - cam.global_position)
+			if a < best:
+				best = a
+				look = "systems"
 	# Not before Meki's cockpit talk, and never again once landed.
 	if (not gs.has_flag("cockpit_briefed") and gs.has_flag("opening_started")) or gs.has_flag("landing_started"):
 		look = ""
+		_grip = false
 	_set_look(look)
-	# Holding the throttle (everything on): a little acceleration first.
-	if _looking == "throttle" and panel.systems_on():
-		if Input.is_action_pressed("interact"):
-			_throttle += delta
-			_accelerate(_throttle / THROTTLE_SECS)
-			if _throttle >= THROTTLE_SECS:
-				_land()
-		elif _throttle > 0.0:
-			_throttle = maxf(0.0, _throttle - delta * 2.0)
-			_accelerate(_throttle / THROTTLE_SECS)
+	_work_throttle(delta)
+
+
+# ---------- the throttle ----------
+
+## How far off the middle of the view the throttle is: the nearest point
+## of its shaft, from the foot in the slot up to the grip.
+func _angle_to_throttle(cam: Camera3D, fwd: Vector3) -> float:
+	var panel := _panel()
+	var grip: Vector3 = panel.lever_point(0)
+	var t: Node3D = panel.throttle() if panel.has_method("throttle") else null
+	if not t:
+		return fwd.angle_to(grip - cam.global_position)
+	var foot := t.global_position + (grip - t.global_position) * 0.55
+	var best := PI
+	for i in 7:
+		var p := foot.lerp(grip, i / 6.0)
+		best = minf(best, fwd.angle_to(p - cam.global_position))
+	return best
+
+
+## Holding W keeps hold of it; the mouse moves it (seated_input). Without
+## power it pulls back against the hand and stalls; with everything on it
+## stays where it's left and the engine follows it.
+func _work_throttle(delta: float) -> void:
+	var powered: bool = _panel().systems_on()
+	if _grip and not Input.is_action_pressed("move_forward"):
+		_grip = false
+	if powered:
+		if _throttle > 0.0:
+			_accelerate(_throttle)
+		if _throttle >= 1.0:
+			_throttle = 1.0
+			_pose_throttle()
+			_land()
+			return
+	elif _grip:
+		_throttle = maxf(0.0, _throttle - SPRING * (_throttle + 0.05) * delta)
+		_strain_sound(_throttle)
+		if _throttle >= STALL_AT:
+			_throttle_fail()
+			return
+	elif _throttle > 0.0:
+		_throttle = maxf(0.0, _throttle - RETURN_SPEED * delta)
+		_strain_sound(0.0)
+	_pose_throttle()
+
+
+## Mouse forward pushes it up: each pixel moves it less the higher it is
+## (much less without power). Pulling back is easy.
+func _push_throttle(px: float) -> void:
+	var powered: bool = _panel().systems_on()
+	if px > 0.0:
+		var give := (1.0 - 0.55 * _throttle) if powered else (1.0 - 0.7 * _throttle / STALL_AT)
+		_throttle += px * PUSH_PER_PX * maxf(give, 0.25)
+	else:
+		_throttle += px * PUSH_PER_PX
+	_throttle = clampf(_throttle, 0.0, 1.0)
+	_pose_throttle()
+
+
+## Lever angle from _throttle, with a shudder while it's fighting the hand.
+func _pose_throttle() -> void:
+	var t: Node3D = _panel().throttle() if _panel().has_method("throttle") else null
+	if not t:
+		return
+	var a := lerpf(CockpitFitout.THROTTLE_REST, CockpitFitout.THROTTLE_FULL, _throttle)
+	if _grip and not _panel().systems_on() and _throttle > 0.1:
+		var k := _throttle / STALL_AT
+		a += sin(Time.get_ticks_msec() * 0.09) * 0.006 * k
+	t.rotation.x = a
+	if _ring and _ring.visible and _looking == "throttle":
+		_ring.global_position = _panel().lever_point(0) + Vector3(0, 0.05, 0)
+
+
+## The engine trying to catch while the lever's pushed without power.
+func _strain_sound(k: float) -> void:
+	if k <= 0.05:
+		if _strain:
+			_strain.queue_free()
+			_strain = null
+		return
+	if not _strain:
+		_strain = _audio(RUMBLE, -34.0)
+		_strain.play()
+	_strain.volume_db = lerpf(-34.0, -14.0, clampf(k / STALL_AT, 0.0, 1.0))
+	_strain.pitch_scale = lerpf(0.55, 0.8, clampf(k / STALL_AT, 0.0, 1.0))
 
 
 func _set_look(what: String) -> void:
@@ -189,9 +294,9 @@ func seated_prompt(_p: Node) -> String:
 		return ""
 	match _looking:
 		"throttle":
-			if not Game.state().power_restored:
-				return "[E] Push the throttle"
-			return "[Hold E] Throttle up"
+			if _grip:
+				return "[Mouse forward] Push the throttle up      [Release W] Let go"
+			return "[Hold W] Take the throttle"
 		"systems":
 			return "[E] Turn everything on"
 	return "[Space] Stand up"
@@ -200,16 +305,19 @@ func seated_prompt(_p: Node) -> String:
 func seated_input(_player_node: Node, event: InputEvent) -> bool:
 	if _busy:
 		return not event is InputEventMouseMotion
+	if _grip:
+		if event is InputEventMouseMotion:
+			# Raw mouse movement, so the lever feels the same at any window size.
+			_push_throttle(-(event as InputEventMouseMotion).screen_relative.y)
+			return true
+		return not event.is_action_pressed("jump") and not event.is_action_pressed("move_back")
+	if event.is_action_pressed("move_forward") and _looking == "throttle":
+		_grip = true
+		return true
 	if not event.is_action_pressed("interact"):
 		return false
-	match _looking:
-		"throttle":
-			if not Game.state().power_restored:
-				_throttle_fail()
-			return true
-		"systems":
-			_systems_on()
-			return true
+	if _looking == "systems":
+		_systems_on()
 	return true
 
 
@@ -228,17 +336,27 @@ func _say(lines: Array) -> void:
 		await box.show_line(l[0], l[1], {"hold": 1.2})
 
 
-## No power to the turbine: it struggles, coughs and winds down.
+## No power to the turbine: it struggles, coughs and winds down, and the
+## lever slams back to idle out of Gana's hand.
 func _throttle_fail() -> void:
 	_busy = true
+	_grip = false
+	_strain_sound(0.0)
 	_set_look("")
 	var s := _audio(STRUGGLE, -4.0)
 	s.play()
+	var from := _throttle
+	var tw := create_tween()
+	tw.tween_method(func(v: float) -> void:
+		_throttle = v
+		_pose_throttle(), from, 0.0, 0.22).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
 	_shake(2.6, 0.012)
 	await get_tree().create_timer(3.2).timeout
 	s.queue_free()
-	Game.state().set_flag("meki_waiting")
-	await _say([["meki", "I'll have to reroute the power. Meet me in engineering."]])
+	var gs := Game.state()
+	if not gs.has_flag("meki_waiting"):
+		gs.set_flag("meki_waiting")
+		await _say([["meki", "I'll have to reroute the power. Meet me in engineering."]])
 	_busy = false
 
 
@@ -246,7 +364,8 @@ func _systems_on() -> void:
 	_busy = true
 	_set_look("")
 	await _panel().power_up()
-	await get_tree().create_timer(1.6).timeout
+	await get_tree().create_timer(1.2).timeout
+	await _say([["meki", "Everything's live. Ease the throttle up, Gana."]])
 	_busy = false
 
 

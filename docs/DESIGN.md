@@ -244,6 +244,9 @@ the ore is cut from the story.
    computer: EMERGENCY BEACON, 43 days ago. "Mayday, this is the Kestrel.
    We've been attacked by pirates off our mining course near Aphelion.
    Requesting extraction." ... NO REPLY.
+   - It is a screen on the desk terminal, always showing the beacon still
+     transmitting and no reply received. Using it leans the view in to read
+     it; no dialogue box.
    - Leaving the quarters before checking the beacon stops Gana: "I should
      check the beacon." (once per attempt)
 5. **Explore** a few things.
@@ -254,13 +257,18 @@ the ore is cut from the story.
    - Meki: "23 percent."
    - Gana: "And they say droids don't have empathy."
 7. **The lever.** Gana sits in the pilot seat and can look at the dashboard
-   and the center console. The left lever highlights when looked at. Pushing
-   it up: a struggling engine, then a shutdown sound.
+   and the center console. The left lever (the throttle) highlights when
+   looked at. It is worked by hand: hold W to take hold of it and push the
+   mouse forward to drive it up its curved slot, stiffer the further it goes.
+   Without power it fights back, and part way up the engine struggles and the
+   lever snaps back down.
    - Meki: "I'll have to reroute the power. Meet me in engineering."
 8. **Power routing puzzle.** Gana hooks Meki up to the circle panel in
    engineering and solves the routing puzzle.
-9. **Back in the cockpit.** Turn everything on and use the remaining fuel to
-   land. A little acceleration with the lever, then cinema mode.
+9. **Back in the cockpit.** Turn everything on (Meki: "Everything's live.
+   Ease the throttle up, Gana.") and use the remaining fuel to land. The
+   throttle now stays where it's left and the engine spools up with it;
+   pushed to the top stop, cinema mode.
 10. **The fall.** A far zoomed-out view of the forest: a tiny speck of a
     ship going down from the sky.
 

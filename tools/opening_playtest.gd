@@ -4,9 +4,11 @@ extends SceneTree
 ## interactables/pilot_seat.gd) from a fresh start, pressing to advance like
 ## a player would: the montage; Meki waking Gana in his pod; free control and
 ## "Look outside" at the window; the beacon gate (can't leave the quarters
-## until the beacon's checked); the beacon; Meki's talk on walking into the
-## cockpit; the pilot seat: the throttle fails, the reroute (simulated),
-## "turn everything on", and holding the throttle until the crash site loads.
+## until the beacon's checked); reading the beacon's screen (no dialogue);
+## Meki's talk on walking into the cockpit; the pilot seat: pushing the
+## throttle by hand (hold W, mouse forward) stalls and snaps back, the
+## reroute (simulated), "turn everything on", and pushing the throttle to
+## the top stop until the crash site loads.
 ## Checks every line and speaker in order, the dialogue box's press rules,
 ## the locks (cockpit door, saving), and that the window move has no cuts.
 ##   godot --path . --script tools/opening_playtest.gd [-- <screenshot dir>]
@@ -20,12 +22,6 @@ const WAKE := [
 	["ganna", "...Moon?"],
 	["meki", "See for yourself."],
 ]
-const BEACON := [
-	["beacon", "EMERGENCY BEACON. Sent 43 days ago."],
-	["ganna", "Mayday, this is the Kestrel."],
-	["ganna", "We've been attacked by pirates off our mining course near Aphelion. Requesting extraction."],
-	["beacon", "...No reply."],
-]
 const COCKPIT := [
 	["meki", "Gana, we have very low fuel and the left turbine is badly damaged."],
 	["meki", "We'll have to attempt a landing on this moon."],
@@ -35,6 +31,9 @@ const COCKPIT := [
 ]
 const REROUTE := [
 	["meki", "I'll have to reroute the power. Meet me in engineering."],
+]
+const LIVE := [
+	["meki", "Everything's live. Ease the throttle up, Gana."],
 ]
 
 var fails := 0
@@ -251,12 +250,21 @@ func _run() -> void:
 	# The beacon.
 	var desk: Node = ship.get_node("Interactables/DeskDisplay")
 	_check(desk.get_prompt() == "Emergency beacon", "the desk display is the emergency beacon")
-	desk.interact(player)
+	_check(desk.get_node_or_null("BeaconScreen") != null, "the beacon is a screen on the desk terminal")
 	var hbox: DialogueBox = hud.dialogue()
-	var b := await _play(hbox, BEACON, _nothing)
-	_same(b, BEACON, "beacon")
+	desk.interact(player)
+	await create_timer(3.0).timeout
+	await _shot("5b_beacon_screen")
+	var bt := 3.0
+	var box_seen := false
+	while bt < 15.0 and not gs.has_flag("beacon_checked"):
+		box_seen = box_seen or hbox.is_open()
+		await create_timer(0.1).timeout
+		bt += 0.1
+	_check(not box_seen, "reading the beacon opens no dialogue box")
 	await create_timer(0.5).timeout
 	_check(gs.has_flag("beacon_checked") and not gs.opening_locked(), "beacon checked: the way out opens")
+	_check(player.process_mode != Node.PROCESS_MODE_DISABLED, "control back after reading the beacon")
 	# Into the cockpit: Gana stops while Meki talks.
 	player.global_position = ship.to_global(Vector3(4.0, 1.0, -8.2))
 	await create_timer(0.5).timeout
@@ -277,12 +285,27 @@ func _run() -> void:
 	var panel: Node = seat.call("_panel")
 	_look_at(player, panel.call("lever_point", 0))
 	await create_timer(0.3).timeout
-	_check(seat.get("_looking") == "throttle" and seat.seated_prompt(player) == "[E] Push the throttle", "looking at the left lever highlights the throttle")
+	_check(seat.get("_looking") == "throttle" and seat.seated_prompt(player) == "[Hold W] Take the throttle", "looking at the left lever highlights the throttle")
 	var ring: MeshInstance3D = seat.get("_ring")
 	_check(ring != null and ring.visible, "the throttle lights up")
+	var lever: Node3D = panel.call("throttle")
+	_check(lever != null and is_equal_approx(lever.rotation.x, CockpitFitout.THROTTLE_REST), "the throttle stands pulled back in its slot")
 	await _shot("7_throttle")
-	await _press()
-	var r := await _play(hbox, REROUTE, _nothing)
+	# Hold W and push the mouse forward: it fights back, stalls and snaps down.
+	await _grab()
+	_check(seat.get("_grip") == true, "holding W takes hold of the throttle")
+	var high := 0.0
+	var r := []
+	for i in 400:
+		if gs.has_flag("meki_waiting") or seat.get("_busy"):
+			break
+		await _mouse(-14.0)
+		high = maxf(high, float(seat.get("_throttle")))
+	_check(high > 0.3 and lever.rotation.x < CockpitFitout.THROTTLE_REST - 0.2, "the lever moves up its slot (reached %.2f)" % high)
+	Input.action_release("move_forward")
+	await create_timer(0.5).timeout
+	_check(float(seat.get("_throttle")) < 0.05, "without power it snaps back down")
+	r = await _play(hbox, REROUTE, _nothing)
 	_same(r, REROUTE, "the throttle fails")
 	_check(gs.has_flag("meki_waiting"), "Meki heads for engineering (meki_waiting)")
 	var socket: Node = ship.get_node_or_null("Interactables/JackSocket")
@@ -294,20 +317,33 @@ func _run() -> void:
 	await create_timer(0.3).timeout
 	_check(seat.seated_prompt(player) == "[E] Turn everything on", "with power, the systems levers: turn everything on")
 	await _press()
-	await create_timer(3.5).timeout
+	var live := await _play(hbox, LIVE, _nothing)
+	_same(live, LIVE, "everything on: Meki says to throttle up")
+	await create_timer(0.5).timeout
 	_check(panel.call("systems_on"), "everything's on (all three switches)")
 	_look_at(player, panel.call("lever_point", 0))
 	await create_timer(0.3).timeout
-	_check(seat.seated_prompt(player) == "[Hold E] Throttle up", "then the throttle: hold E")
+	_check(seat.seated_prompt(player) == "[Hold W] Take the throttle", "then the throttle again")
 	await _shot("8_throttle_up")
-	Input.action_press("interact")
+	await _grab()
+	# Half way, then let go: with power it stays put.
+	while float(seat.get("_throttle")) < 0.5:
+		await _mouse(-14.0)
+	Input.action_release("move_forward")
+	await create_timer(0.6).timeout
+	_check(float(seat.get("_throttle")) >= 0.5 and not gs.has_flag("landing_started"), "with power it holds where it's left")
+	await _shot("9_throttle_half")
+	_look_at(player, panel.call("lever_point", 0))
+	await create_timer(0.3).timeout
+	await _grab()
+	_check(seat.get("_grip") == true, "it can be taken hold of again part way up")
+	var n := 0
+	while n < 600 and not gs.has_flag("landing_started"):
+		await _mouse(-14.0)
+		n += 1
+	Input.action_release("move_forward")
+	_check(gs.has_flag("landing_started"), "pushing the throttle to the top stop starts the landing")
 	var t := 0.0
-	while t < 12.0 and not gs.has_flag("landing_started"):
-		await create_timer(0.1).timeout
-		t += 0.1
-	Input.action_release("interact")
-	_check(gs.has_flag("landing_started"), "holding the throttle starts the landing")
-	t = 0.0
 	while t < 15.0 and (current_scene == null or current_scene.scene_file_path != "res://crash_site.tscn"):
 		await create_timer(0.1).timeout
 		t += 0.1
@@ -320,16 +356,41 @@ func _run() -> void:
 	quit(1 if fails else 0)
 
 
+## Hold W (as the seat sees it: the press event, then held).
+func _grab() -> void:
+	var down := InputEventAction.new()
+	down.action = "move_forward"
+	down.pressed = true
+	Input.action_press("move_forward")
+	Input.parse_input_event(down)
+	await process_frame
+	await process_frame
+
+
+## One mouse move (negative y is forward), a frame apart.
+func _mouse(dy: float) -> void:
+	var m := InputEventMouseMotion.new()
+	m.relative = Vector2(0, dy)
+	m.screen_relative = Vector2(0, dy)
+	Input.parse_input_event(m)
+	await process_frame
+
+
 ## Turn the seated camera to look at `at` (as the mouse would, inside the
-## seat's look limits: player.gd clamps yaw to +-1.1, pitch -0.5..0.45).
+## seat's look limits: player.gd clamps yaw and pitch, the seat's
+## look_limits() if it has one).
 func _look_at(player: Node, at: Vector3) -> void:
 	var cam: Camera3D = player.get("_sit_cam")
+	var seat: Node = player.get("_seat")
+	var lim := Vector4(1.1, 1.1, 0.5, 0.45)
+	if seat and seat.has_method("look_limits"):
+		lim = seat.call("look_limits")
 	var best := Vector2.ZERO
 	var best_a := INF
-	var yaw := -1.1
-	while yaw <= 1.1:
-		var pitch := -0.5
-		while pitch <= 0.45:
+	var yaw := -lim.x
+	while yaw <= lim.y:
+		var pitch := -lim.z
+		while pitch <= lim.w:
 			player.set("_sit_look", Vector2(yaw, pitch))
 			player.call("_aim_sit_cam")
 			var a := (-cam.global_basis.z).angle_to(at - cam.global_position)

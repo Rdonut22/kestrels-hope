@@ -585,8 +585,12 @@ func _seated_input(event: InputEvent) -> void:
 	if _seat.has_method("seated_input") and _seat.seated_input(self, event):
 		return
 	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
-		_sit_look.x = clampf(_sit_look.x - event.relative.x * MOUSE_SENSITIVITY, -1.1, 1.1)
-		_sit_look.y = clampf(_sit_look.y - event.relative.y * MOUSE_SENSITIVITY, -0.5, 0.45)
+		# Yaw either way, pitch down and up (a seat can widen them).
+		var lim := Vector4(1.1, 1.1, 0.5, 0.45)
+		if _seat.has_method("look_limits"):
+			lim = _seat.look_limits()
+		_sit_look.x = clampf(_sit_look.x - event.relative.x * MOUSE_SENSITIVITY, -lim.x, lim.y)
+		_sit_look.y = clampf(_sit_look.y - event.relative.y * MOUSE_SENSITIVITY, -lim.z, lim.w)
 		_aim_sit_cam()
 	if event is InputEventMouseButton and event.pressed:
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
