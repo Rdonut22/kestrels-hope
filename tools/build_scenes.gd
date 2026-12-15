@@ -1577,6 +1577,11 @@ func _update_main() -> void:
 	env.fog_light_color = Color(0.5, 0.38, 0.3)
 	env.fog_density = 0.018
 	env.fog_sky_affect = 0.0
+	# Realism pass: a little more contrast, a little less saturation, like a
+	# camera rather than a paint box.
+	env.adjustment_enabled = true
+	env.adjustment_contrast = 1.06
+	env.adjustment_saturation = 0.94
 	scene_root.get_node("WorldEnvironment").environment = env
 
 	var ship: Node = (load("res://ship/ship_interior.tscn") as PackedScene).instantiate()
@@ -3526,21 +3531,35 @@ func _build_crash_site() -> void:
 	sky_mat.set_shader_parameter("mountains", 0.0)
 	sky.sky_material = sky_mat
 	env.sky = sky
-	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	# Shade lit half by the sky itself (bluish from above, as in daylight)
+	# and half by the time-of-day colour (world/day_night.gd sets it). A
+	# small radiance map, updated a bit at a time as the sky changes.
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
+	env.ambient_light_sky_contribution = 0.5
+	sky.radiance_size = Sky.RADIANCE_SIZE_32
+	sky.process_mode = Sky.PROCESS_MODE_INCREMENTAL
 	env.ambient_light_color = Color(0.55, 0.65, 0.55)
 	env.ambient_light_energy = 0.55
 	env.reflected_light_source = Environment.REFLECTION_SOURCE_DISABLED
 	env.tonemap_mode = Environment.TONE_MAPPER_AGX
 	env.tonemap_exposure = 1.1
+	# Realism pass: a little more contrast, the greens a little less
+	# saturated.
+	env.adjustment_enabled = true
+	env.adjustment_contrast = 1.07
+	env.adjustment_saturation = 0.88
 	env.glow_enabled = true
 	env.glow_intensity = 0.4
 	env.fog_enabled = true
 	env.fog_light_color = Color(0.52, 0.7, 0.66)
 	env.fog_mode = Environment.FOG_MODE_DEPTH
 	env.fog_density = 1.0
-	env.fog_depth_begin = 16.0
-	env.fog_depth_end = 90.0
-	env.fog_depth_curve = 1.6
+	# The haze starts further off and thickens with distance (less milky up
+	# close), taking on the sky's colour far away (aerial perspective).
+	env.fog_depth_begin = 22.0
+	env.fog_depth_end = 100.0
+	env.fog_depth_curve = 1.9
+	env.fog_aerial_perspective = 0.35
 	env.fog_sky_affect = 0.0
 	R.get_node("WorldEnvironment").environment = env
 	var sun := DirectionalLight3D.new()
@@ -3548,7 +3567,9 @@ func _build_crash_site() -> void:
 	sun.light_color = Color(1.0, 0.95, 0.85)
 	sun.light_energy = 1.8
 	sun.shadow_enabled = true
-	sun.directional_shadow_max_distance = 80.0
+	# Tree shadows reach further off; slightly softened edges.
+	sun.directional_shadow_max_distance = 110.0
+	sun.shadow_blur = 1.3
 	# Blend between shadow cascades so tree shadows don't jump as you move.
 	sun.directional_shadow_blend_splits = true
 	sun.transform = Transform3D(Basis.looking_at(Vector3(-0.65, -0.62, -0.25).normalized(), Vector3.UP), Vector3.ZERO)

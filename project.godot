@@ -24,6 +24,7 @@ AmbientMusic="*res://world/ambient_music.gd"
 PerfOverlay="*res://ui/perf_overlay.gd"
 ShaderWarmup="*res://ui/shader_warmup.gd"
 RenderScale="*res://ui/render_scale.gd"
+CameraFinish="*res://ui/camera_finish.gd"
 
 [display]
 
@@ -41,5 +42,6 @@ common/physics_interpolation=true
 rendering_device/driver.windows="d3d12"
 renderer/rendering_method="gl_compatibility"
 renderer/rendering_method.mobile="gl_compatibility"
+anti_aliasing/quality/msaa_3d=2
 lights_and_shadows/directional_shadow/soft_shadow_filter_quality=4
 limits/opengl/max_lights_per_object=32
