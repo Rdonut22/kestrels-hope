@@ -117,6 +117,9 @@ func _ready() -> void:
 	# move takes part (player.gd, the hover bike turn it on for themselves);
 	# everything else stays as it is, moved where its scripts put it.
 	get_tree().root.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+	# Controller buttons on the menus from the start (ui/gamepad.gd; the
+	# player adds the rest when it loads).
+	Gamepad.bind_all()
 	for sig in [flag_set, inventory_changed, meki_online_changed, power_restored_changed, day_changed, vines_changed, objective_changed]:
 		sig.connect(func(_a = null) -> void: _queue_autosave())
 

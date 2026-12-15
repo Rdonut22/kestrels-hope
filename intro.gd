@@ -107,7 +107,8 @@ func _process(delta: float) -> void:
 	_ship.position = Vector3(0, 0, -0.8 * k)
 	_cam.position = Vector3(26.0 - 2.0 * k, 7.0 - 0.6 * k, 30.0 - 3.0 * k)
 	_cam.look_at(Vector3(0, 0, -2.0))
-	var held := Input.is_key_pressed(KEY_SPACE) or Input.is_key_pressed(KEY_ENTER)
+	var held := Input.is_key_pressed(KEY_SPACE) or Input.is_key_pressed(KEY_ENTER) \
+			or Input.is_action_pressed("ui_accept")
 	_skip_held = _skip_held + delta if held else 0.0
 	if (_t >= LENGTH or _skip_held > 0.9) and not _leaving:
 		_leave(0.8)

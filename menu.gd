@@ -16,6 +16,7 @@ var _fade: ColorRect
 var _music: AudioStreamPlayer
 var _t := 0.0
 var _starting := false
+var _buttons: Array[Button] = []
 
 
 func _ready() -> void:
@@ -302,12 +303,16 @@ func _build_ui() -> void:
 		b.add_theme_font_size_override("font_size", 30)
 		b.add_theme_color_override("font_color", Color(1.0, 0.93, 0.86))
 		b.add_theme_color_override("font_hover_color", Color(1.0, 0.62, 0.82))
+		b.add_theme_color_override("font_focus_color", Color(1.0, 0.62, 0.82))
+		b.add_theme_color_override("font_hover_pressed_color", Color(0.78, 0.58, 1.0))
+		b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
 		b.add_theme_color_override("font_pressed_color", Color(0.78, 0.58, 1.0))
 		b.add_theme_color_override("font_disabled_color", Color(1, 1, 1, 0.32))
 		b.add_theme_color_override("font_outline_color", shadow)
 		b.add_theme_constant_override("outline_size", 6)
 		if item[2]:
 			b.pressed.connect(item[1])
+			_buttons.append(b)
 		box.add_child(b)
 
 	_fade = ColorRect.new()
@@ -316,6 +321,20 @@ func _build_ui() -> void:
 	_fade.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	layer.add_child(_fade)
 	create_tween().tween_property(_fade, "color:a", 0.0, 2.5)
+
+
+## A controller: the buttons take focus (lit like the mouse's hover) so the
+## d-pad or left stick moves between them and the south button chooses
+## (ui/gamepad.gd). With the mouse they stay unfocusable, as before.
+func _input(event: InputEvent) -> void:
+	var pad := event is InputEventJoypadButton or (event is InputEventJoypadMotion and absf((event as InputEventJoypadMotion).axis_value) > 0.5)
+	if not pad or _buttons.is_empty() or _starting:
+		return
+	if get_viewport().gui_get_focus_owner() == null:
+		for b in _buttons:
+			b.focus_mode = Control.FOCUS_ALL
+		_buttons[0].grab_focus()
+		get_viewport().set_input_as_handled()
 
 
 func _start_music() -> void:
