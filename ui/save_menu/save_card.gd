@@ -15,7 +15,7 @@ const TEXT_HI := Color(1.0, 0.9, 0.7)
 const CARD_BG := Color(0.16, 0.07, 0.015, 0.96)
 const HEIGHT := 106.0
 
-## From GameState.list_saves(), or for the new-save card: new = true.
+## From GameState.list_saves(), or for an empty slot: empty = true.
 var info: Dictionary
 var k := 1.0
 ## The name is hidden while it's being renamed (a text box sits over it).
@@ -39,12 +39,14 @@ func setup(save_info: Dictionary, scale: float, font: Font, bold: Font) -> void:
 	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	focus_entered.connect(queue_redraw)
 	focus_exited.connect(queue_redraw)
-	if info.get("disabled", false):
-		modulate = Color(1, 1, 1, 0.55)
+	if is_empty():
+		# Only selectable when there's something to do with it (saving).
+		focus_mode = Control.FOCUS_ALL if info.get("selectable", false) else Control.FOCUS_NONE
 
 
-func is_new() -> bool:
-	return info.get("new", false)
+## An empty slot: a translucent outline to save into.
+func is_empty() -> bool:
+	return info.get("empty", false)
 
 
 func is_current() -> bool:
@@ -74,6 +76,9 @@ func _draw() -> void:
 	var on := has_focus()
 	var cut := 12 * k
 	var outer := ChamferStyle.points(Rect2(Vector2.ZERO, size).grow(-2 * k), Vector4(cut, cut * 0.6, cut, cut * 0.6))
+	if is_empty():
+		_draw_empty(outer, on)
+		return
 	draw_colored_polygon(outer, CARD_BG)
 	_draw_picture(on)
 	_draw_info()
@@ -84,6 +89,33 @@ func _draw() -> void:
 		draw_polyline(loop, AMBER_HI, 2.0 * k, true)
 	else:
 		draw_polyline(loop, Color(AMBER, 0.6), 1.3 * k, true)
+
+
+## An empty slot: see-through, a faint outline and "Empty Slot"; when it's
+## selected for saving, brighter, with "Save here".
+func _draw_empty(outer: PackedVector2Array, on: bool) -> void:
+	draw_colored_polygon(outer, Color(AMBER, 0.07 if on else 0.035))
+	var m := 5 * k
+	var ir := Rect2(m, m, image_width() - m, size.y - 2 * m)
+	var pts := ChamferStyle.points(ir, Vector4(10 * k, 0, 18 * k, 0))
+	draw_colored_polygon(pts, Color(AMBER, 0.05 if on else 0.025))
+	draw_polyline(ChamferStyle.closed(pts), Color(AMBER, 0.3 if on else 0.14), 1.0 * k, true)
+	var fs := int(round(17 * k))
+	var label := "+  SAVE HERE" if on else "EMPTY SLOT"
+	var tw := _bold.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+	var c := ir.get_center()
+	draw_string(_bold, Vector2(c.x - tw * 0.5, c.y + fs * 0.35), label, HORIZONTAL_ALIGNMENT_LEFT, -1, fs,
+			Color(AMBER_HI, 0.85 if on else 0.3))
+	var x0 := image_width() + 14 * k
+	_text(_font, "Empty Slot", Vector2(x0 + 6 * k, 36 * k), 20, Color(TEXT, 0.6 if on else 0.28), size.x - x0 - 20 * k)
+	draw_line(Vector2(x0, 59 * k), Vector2(size.x - 16 * k, 59 * k), Color(AMBER, 0.2), maxf(1.0, k))
+	_text(_font, "—", Vector2(x0 + 6 * k, 86 * k), 16, Color(TEXT, 0.25), 40 * k)
+	var loop := ChamferStyle.closed(outer)
+	if on:
+		draw_polyline(loop, Color(AMBER_HI, 0.15), 6 * k, true)
+		draw_polyline(loop, Color(AMBER_HI, 0.8), 1.6 * k, true)
+	else:
+		draw_polyline(loop, Color(AMBER, 0.25), 1.1 * k, true)
 
 
 func _draw_picture(on: bool) -> void:
@@ -98,7 +130,7 @@ func _draw_picture(on: bool) -> void:
 		var s := 40 * k
 		SaveIcons.draw(self, "compass", Rect2(ir.get_center() - Vector2(s, s) * 0.5, Vector2(s, s)), Color(AMBER, 0.45), 2 * k)
 	draw_polyline(ChamferStyle.closed(pts), Color(AMBER, 0.5 if on else 0.28), 1.2 * k, true)
-	var tab := "NEW SAVE" if is_new() else ("CURRENT" if is_current() else "")
+	var tab := "CURRENT" if is_current() else ""
 	if tab.is_empty():
 		return
 	var fs := int(13 * k)
@@ -114,11 +146,11 @@ func _draw_picture(on: bool) -> void:
 func _draw_info() -> void:
 	var x0 := image_width() + 14 * k
 	var place: Dictionary = info["place"]
-	SaveIcons.draw(self, String(place.get("icon", "compass")), Rect2(x0, 10 * k, 28 * k, 26 * k), AMBER_HI, 2 * k)
+	SaveIcons.draw(self, String(place.get("icon", "compass")), Rect2(x0 - 2 * k, 12 * k, 32 * k, 22 * k), AMBER_HI, 2 * k)
 	var nr := name_rect()
 	if not hide_name:
 		_text(_bold, String(info["name"]), Vector2(nr.position.x, 30 * k), 22, TEXT_HI, nr.size.x)
-	var sub := "Can't save right now" if info.get("disabled", false) else "Day %d" % int(info["day"])
+	var sub := "Day %d" % int(info["day"])
 	_text(_font, sub, Vector2(nr.position.x, 50 * k), 16, AMBER, nr.size.x)
 	draw_line(Vector2(x0, 59 * k), Vector2(size.x - 16 * k, 59 * k), Color(AMBER, 0.5), maxf(1.0, k))
 	var when := SaveIcons.nice_when(String(info["saved_at"]))

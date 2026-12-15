@@ -7,9 +7,11 @@ extends CanvasLayer
 ##
 ##   SaveScreen.open(parent, SaveScreen.Mode.LOAD)  # or Mode.SAVE
 ##
-## Load: the game in progress (the autosave, CURRENT) first, then the named
-## saves, newest first. Save: a NEW SAVE card for where Gana is now, then the
-## named saves to save over. Emits load_chosen(path) for the opener to load
+## Both ways it lists the game in progress (the autosave, CURRENT) first,
+## then the named saves, newest first, then empty translucent slots to make
+## SLOTS in all (always at least one empty slot when saving). Save: pick an
+## empty slot to make a new save, or a save to save over. Load: pick a save;
+## the empty slots can't be picked. Emits load_chosen(path) for the opener to load
 ## (the opener knows how to leave its own screen), and closed when it shuts.
 ##
 ## Keys: arrows to move, E or Enter to load / save, R rename, X delete, Esc
@@ -28,6 +30,8 @@ const PANEL_BG := Color(0.09, 0.04, 0.008, 0.94)
 const AMBER := SaveCard.AMBER
 const AMBER_HI := SaveCard.AMBER_HI
 const TEXT_HI := SaveCard.TEXT_HI
+## How many slots the list shows (more when there are more saves).
+const SLOTS := 6
 
 var mode := Mode.LOAD
 ## Ask before loading (from the pause menu, where the game in progress
@@ -102,9 +106,18 @@ func choose(card: SaveCard = null) -> void:
 		return
 	var path := String(card.info.get("path", ""))
 	var nm := String(card.info["name"])
-	if mode == Mode.SAVE:
-		if card.is_new():
+	if card.is_empty():
+		if mode == Mode.SAVE:
 			_save_new()
+		return
+	if mode == Mode.SAVE:
+		if card.is_current():
+			_ask("Save the game in progress?", "Save", func() -> void:
+				if Game.state().save_game():
+					_refresh(path)
+					_flash("Saved")
+				else:
+					_flash("Can't save right now"))
 		else:
 			_ask("Save over \"%s\"?" % nm, "Save over", func() -> void: _save_over(path))
 	elif confirm_load:
@@ -197,7 +210,7 @@ func _end_rename(keep: bool) -> void:
 
 
 func _is_named(card: SaveCard) -> bool:
-	return not card.is_new() and not card.is_current()
+	return not card.is_empty() and not card.is_current()
 
 
 # ---------------------------------------------------------------- input
@@ -267,12 +280,12 @@ func _refresh(select_path := "", index := 0) -> void:
 		c.queue_free()
 		_list.remove_child(c)
 	_cards.clear()
-	var saves: Array[Dictionary] = []
-	if mode == Mode.SAVE:
-		saves.append(_new_save_info())
-		saves.append_array(Game.state().list_saves(false))
-	else:
-		saves = Game.state().list_saves(true)
+	var saves: Array[Dictionary] = Game.state().list_saves(true)
+	var used := saves.size()
+	var slots := maxi(SLOTS, used + (1 if mode == Mode.SAVE else 0))
+	for i in slots - used:
+		saves.append({"empty": true, "selectable": mode == Mode.SAVE, "name": "Empty Slot",
+				"place": SavePlaces.ELSEWHERE, "day": 0, "saved_at": "", "play_time": 0.0})
 	for s in saves:
 		var card := SaveCard.new()
 		card.setup(s, k, _font, _bold)
@@ -280,48 +293,31 @@ func _refresh(select_path := "", index := 0) -> void:
 		card.focus_entered.connect(_update_hints)
 		_list.add_child(card)
 		_cards.append(card)
-	if _cards.is_empty():
-		var none := _label("No saves yet", _font, 20, Color(AMBER, 0.7))
-		none.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		none.custom_minimum_size.y = 120 * k
-		_list.add_child(none)
-	# Keep the selection inside the list (up from the top or down from the
-	# bottom stays put; Tab goes round).
-	for i in _cards.size():
-		var c := _cards[i]
+	# The cards that can be selected; the selection stays among them (up
+	# from the top or down from the bottom stays put; Tab goes round).
+	var nav: Array[SaveCard] = _cards.filter(func(c: SaveCard) -> bool: return c.focus_mode != Control.FOCUS_NONE)
+	for i in nav.size():
+		var c := nav[i]
 		var me := c.get_path()
 		c.focus_neighbor_left = me
 		c.focus_neighbor_right = me
-		c.focus_neighbor_top = me if i == 0 else _cards[i - 1].get_path()
-		c.focus_neighbor_bottom = me if i == _cards.size() - 1 else _cards[i + 1].get_path()
-		c.focus_previous = _cards[(i - 1 + _cards.size()) % _cards.size()].get_path()
-		c.focus_next = _cards[(i + 1) % _cards.size()].get_path()
-	var pick := -1
-	for i in _cards.size():
-		if not select_path.is_empty() and _cards[i].info.get("path", "") == select_path:
-			pick = i
-	if pick < 0 and not _cards.is_empty():
-		pick = clampi(index, 0, _cards.size() - 1)
-	if pick >= 0:
-		_cards[pick].grab_focus()
+		c.focus_neighbor_top = me if i == 0 else nav[i - 1].get_path()
+		c.focus_neighbor_bottom = me if i == nav.size() - 1 else nav[i + 1].get_path()
+		c.focus_previous = nav[(i - 1 + nav.size()) % nav.size()].get_path()
+		c.focus_next = nav[(i + 1) % nav.size()].get_path()
+	var pick: SaveCard = null
+	for c in nav:
+		if not select_path.is_empty() and c.info.get("path", "") == select_path:
+			pick = c
+	if pick == null and not nav.is_empty():
+		pick = nav[clampi(index, 0, nav.size() - 1)]
+	if pick:
+		pick.grab_focus()
 		(func() -> void:
-			if is_instance_valid(_scroll) and pick < _cards.size():
-				_scroll.ensure_control_visible(_cards[pick])).call_deferred()
+			if is_instance_valid(pick):
+				_scroll.ensure_control_visible(pick)).call_deferred()
 	_update_hints()
 	_rail.queue_redraw()
-
-
-## The NEW SAVE card: where Gana is now, as it would be saved.
-func _new_save_info() -> Dictionary:
-	var gs := Game.state()
-	var place: Dictionary = SavePlaces.ELSEWHERE
-	var scene := get_tree().current_scene
-	var player := scene.get_node_or_null("Player") as Node3D if scene else null
-	if scene and player:
-		place = SavePlaces.at(scene.scene_file_path, player.global_position)
-	return {"new": true, "name": place["name"], "place": place, "day": gs.day,
-			"saved_at": Time.get_datetime_string_from_system(false, true),
-			"play_time": gs.play_time, "disabled": not gs.can_save()}
 
 
 func _update_hints() -> void:
@@ -331,8 +327,9 @@ func _update_hints() -> void:
 	var named := card != null and _is_named(card)
 	var primary := "Load Save"
 	if mode == Mode.SAVE:
-		primary = "Save" if card == null or card.is_new() else "Save Over"
-	_set_hint("choose", "E", JOY_BUTTON_A, primary, card != null and not card.info.get("disabled", false))
+		primary = "Save" if card == null or card.is_empty() or card.is_current() else "Save Over"
+	var can: bool = card != null and (mode == Mode.LOAD or Game.state().can_save())
+	_set_hint("choose", "E", JOY_BUTTON_A, primary, can)
 	_set_hint("rename", "R", JOY_BUTTON_Y, "Rename", named)
 	_set_hint("delete", "X", JOY_BUTTON_X, "Delete", named)
 	_set_hint("back", "Esc", JOY_BUTTON_B, "Back", true)
@@ -428,7 +425,7 @@ func _rebuild() -> void:
 func _build() -> void:
 	var vs := get_viewport().get_visible_rect().size
 	var h := minf(vs.y * 0.94, 1000.0)
-	var w := minf(h * 0.92, vs.x * 0.94)
+	var w := minf(h * 0.98, vs.x * 0.94)
 	k = h / 600.0
 	_root = Control.new()
 	_root.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -520,7 +517,7 @@ func _footer() -> Control:
 	ls.content_margin_bottom = 6 * k
 	left.add_theme_stylebox_override("panel", ls)
 	var lrow := HBoxContainer.new()
-	lrow.add_theme_constant_override("separation", int(24 * k))
+	lrow.add_theme_constant_override("separation", int(16 * k))
 	left.add_child(lrow)
 	hb.add_child(left)
 	_hints["choose"] = _hint(choose)

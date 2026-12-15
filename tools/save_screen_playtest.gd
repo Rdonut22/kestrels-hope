@@ -1,7 +1,7 @@
 extends SceneTree
 
 ## The save/load screen (ui/save_menu/save_screen.gd), headless: from the
-## pause menu, saves a new named save (named after the Kestrel), renames it,
+## pause menu, saves into an empty slot (named after the Kestrel), renames it,
 ## saves over it, deletes one, and loads one back; checks the place naming
 ## round the wreck and the play time. Named saves go to a test folder of its
 ## own (user://test_saves), emptied at the end; the autosave it writes is the
@@ -80,12 +80,16 @@ func _run() -> void:
 	var s := _screen()
 	_check(s != null, "Save Game opens the save screen")
 	_check(not (pm.get("_box") as Control).visible, "the pause menu hides behind it")
-	_check(s.cards().size() == 1 and s.cards()[0].is_new(), "a NEW SAVE card, nothing else yet")
-	_check(s.selected() == s.cards()[0], "the new card is selected")
-	_check(String(s.cards()[0].info["name"]) == "The Kestrel", "it's named after the Kestrel")
-	_check(s.cards()[0].get("_tex") != null, "with the Kestrel's picture")
+	var save_width := _panel_width(s)
+	_check(s.cards().size() == SaveScreen.SLOTS, "%d slots" % SaveScreen.SLOTS)
+	_check(s.cards()[0].is_current(), "the game in progress first")
+	_check(String(s.cards()[0].info["name"]) == "The Kestrel" and s.cards()[0].get("_tex") != null, "named after the Kestrel, with its picture")
+	var empties := s.cards().filter(func(c: SaveCard) -> bool: return c.is_empty())
+	_check(empties.size() == SaveScreen.SLOTS - 1, "the rest are empty slots")
+	_check(empties.all(func(c: SaveCard) -> bool: return c.focus_mode != Control.FOCUS_NONE), "empty slots can be picked when saving")
+	empties[0].grab_focus()
 	await _key(KEY_E)
-	_check(s.cards().size() == 2, "E saves a new save")
+	_check(s.cards().size() == SaveScreen.SLOTS, "saving into an empty slot keeps %d slots" % SaveScreen.SLOTS)
 	var files := DirAccess.get_files_at(TEST_DIR)
 	_check(files.size() == 1, "one save file written")
 	var first := s.cards()[1]
@@ -118,7 +122,7 @@ func _run() -> void:
 	_check(FileAccess.get_modified_time(ProjectSettings.globalize_path(path)) >= before, "same file")
 
 	# A second save, then delete it (Esc first keeps it).
-	s.cards()[0].grab_focus()
+	s.cards().filter(func(c: SaveCard) -> bool: return c.is_empty())[0].grab_focus()
 	await _key(KEY_E)
 	_check(DirAccess.get_files_at(TEST_DIR).size() == 2, "a second save")
 	var second := s.selected()
@@ -140,9 +144,12 @@ func _run() -> void:
 	await _frames(3)
 	s = _screen()
 	_check(s != null, "Load Game opens the load screen")
-	_check(s.cards().size() == 2, "the game in progress and the named save")
-	_check(s.cards()[0].is_current(), "the game in progress first, marked CURRENT")
-	_check(not s.cards()[0].is_new(), "no new-save card when loading")
+	_check(s.cards().size() == SaveScreen.SLOTS, "%d slots when loading too" % SaveScreen.SLOTS)
+	_check(s.cards()[0].is_current() and not s.cards()[1].is_empty(), "the game in progress, then the named save")
+	var load_empties := s.cards().filter(func(c: SaveCard) -> bool: return c.is_empty())
+	_check(load_empties.size() == SaveScreen.SLOTS - 2, "then empty slots")
+	_check(load_empties.all(func(c: SaveCard) -> bool: return c.focus_mode == Control.FOCUS_NONE), "empty slots can't be picked when loading")
+	_check(is_equal_approx(_panel_width(s), save_width), "the panel is the same width as when saving (%d, %d)" % [_panel_width(s), save_width])
 	gs.day = 2
 	_find(s, path).grab_focus()
 	await _key(KEY_X)
@@ -164,6 +171,10 @@ func _run() -> void:
 	DirAccess.remove_absolute(TEST_DIR)
 	print("FAILS: %d" % fails)
 	quit(1 if fails else 0)
+
+
+func _panel_width(s: SaveScreen) -> float:
+	return ((s.get("_root") as Control).get_child(1) as Control).size.x
 
 
 func _find(s: SaveScreen, path: String) -> SaveCard:

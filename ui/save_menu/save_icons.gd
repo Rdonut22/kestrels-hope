@@ -10,11 +10,15 @@ static func draw(ci: CanvasItem, kind: String, r: Rect2, col: Color, w: float) -
 	var f := func(x: float, y: float) -> Vector2: return r.position + Vector2(x, y) * r.size
 	match kind:
 		"ship":
-			# The Kestrel side on: long hull, a swept fin, an engine pod.
-			ci.draw_colored_polygon(PackedVector2Array([f.call(0.02, 0.62), f.call(0.2, 0.46), f.call(0.82, 0.44),
-					f.call(0.98, 0.56), f.call(0.84, 0.7), f.call(0.2, 0.72)]), col)
-			ci.draw_colored_polygon(PackedVector2Array([f.call(0.34, 0.46), f.call(0.66, 0.08), f.call(0.74, 0.46)]), col)
-			ci.draw_colored_polygon(PackedVector2Array([f.call(0.1, 0.74), f.call(0.42, 0.74), f.call(0.4, 0.92), f.call(0.14, 0.92)]), col)
+			# The Kestrel side on: a long hull with the cockpit at the front
+			# (right), the tall swept fin, an engine pod slung underneath.
+			ci.draw_colored_polygon(PackedVector2Array([f.call(0.0, 0.5), f.call(0.08, 0.4), f.call(0.74, 0.38),
+					f.call(0.9, 0.44), f.call(1.0, 0.56), f.call(0.9, 0.64), f.call(0.08, 0.64)]), col)
+			ci.draw_colored_polygon(PackedVector2Array([f.call(0.36, 0.38), f.call(0.6, 0.0), f.call(0.68, 0.38)]), col)
+			ci.draw_colored_polygon(PackedVector2Array([f.call(0.06, 0.7), f.call(0.4, 0.7), f.call(0.44, 0.8),
+					f.call(0.4, 0.92), f.call(0.06, 0.92), f.call(0.02, 0.81)]), col)
+			# The cockpit window, cut out.
+			ci.draw_line(f.call(0.8, 0.46), f.call(0.93, 0.53), Color(0.1, 0.04, 0.0), maxf(1.0, w * 0.8))
 		"compass":
 			ci.draw_arc(r.get_center(), r.size.x * 0.45, 0, TAU, 32, col, w, true)
 			ci.draw_colored_polygon(PackedVector2Array([f.call(0.5, 0.12), f.call(0.6, 0.5), f.call(0.5, 0.88), f.call(0.4, 0.5)]), col)
