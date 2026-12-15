@@ -129,7 +129,9 @@ func _apply() -> void:
 	amb = amb.lerp(Color(0.7, 0.5, 0.62), golden * 0.75)
 	amb = amb.lerp(Color(0.38, 0.34, 0.6), twilight * 0.7)
 	_env.ambient_light_color = amb
-	_env.ambient_light_energy = lerpf(0.34, 0.55, day)
+	# (Daytime shade a touch lighter than it was, so the forest floor under
+	# the redwoods isn't near black.)
+	_env.ambient_light_energy = lerpf(0.34, 0.64, day)
 	# The haze: green-blue by day, peach at sunset, mauve in twilight.
 	var night_fog := Color(0.1, 0.13, 0.22)
 	var day_fog := Color(0.52, 0.7, 0.66)

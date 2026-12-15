@@ -3531,22 +3531,18 @@ func _build_crash_site() -> void:
 	sky_mat.set_shader_parameter("mountains", 0.0)
 	sky.sky_material = sky_mat
 	env.sky = sky
-	# Shade lit half by the sky itself (bluish from above, as in daylight)
-	# and half by the time-of-day colour (world/day_night.gd sets it). A
-	# small radiance map, updated a bit at a time as the sky changes.
-	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-	env.ambient_light_sky_contribution = 0.5
-	sky.radiance_size = Sky.RADIANCE_SIZE_32
-	sky.process_mode = Sky.PROCESS_MODE_INCREMENTAL
+	# Shade lit by the time-of-day colour (world/day_night.gd sets it; sky
+	# ambient was tried and only darkened the forest floor).
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	env.ambient_light_color = Color(0.55, 0.65, 0.55)
-	env.ambient_light_energy = 0.55
+	env.ambient_light_energy = 0.64
 	env.reflected_light_source = Environment.REFLECTION_SOURCE_DISABLED
 	env.tonemap_mode = Environment.TONE_MAPPER_AGX
 	env.tonemap_exposure = 1.1
 	# Realism pass: a little more contrast, the greens a little less
 	# saturated.
 	env.adjustment_enabled = true
-	env.adjustment_contrast = 1.07
+	env.adjustment_contrast = 1.03
 	env.adjustment_saturation = 0.88
 	env.glow_enabled = true
 	env.glow_intensity = 0.4
