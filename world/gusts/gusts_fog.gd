@@ -133,11 +133,42 @@ func _spawn(anywhere: bool) -> Dictionary:
 	}
 
 
+## Beyond this distance from the hills the wisps can't be seen through the
+## haze: they keep drifting (a cheap step every few frames) but aren't drawn.
+const HIDE_BEYOND := 150.0
+## Nearer than this they're placed every frame; between, every other frame.
+const FULL_RATE_WITHIN := 50.0
+
+var _acc := 0.0
+var _tick := 0
+
+
 func _process(delta: float) -> void:
-	_update(delta)
+	_acc += delta
+	_tick += 1
+	var cam := get_viewport().get_camera_3d() if is_inside_tree() else null
+	var d := _distance_to_hills(cam.global_position) if cam else 0.0
+	if d > HIDE_BEYOND:
+		if _tick % 8 == 0:
+			_update(_acc, false)
+			_acc = 0.0
+		return
+	if d > FULL_RATE_WITHIN and _tick % 2 == 1:
+		return
+	_update(_acc)
+	_acc = 0.0
 
 
-func _update(delta: float) -> void:
+## How far a point is from the foggy hills (0 inside them).
+func _distance_to_hills(p: Vector3) -> float:
+	var dx := maxf(maxf(Land.X0 - p.x, p.x - Land.X1), 0.0)
+	var dz := maxf(maxf(Land.HILLS_Z0 - p.z, p.z - Land.Z1), 0.0)
+	return Vector2(dx, dz).length()
+
+
+## Moves the wisps on by `delta`; with `draw` false only their drift (no
+## puffs placed, nothing drawn).
+func _update(delta: float, draw := true) -> void:
 	if _sun == null or not is_instance_valid(_sun):
 		_sun = _find_sun(get_tree().current_scene if get_tree() else null)
 	if _sun:
@@ -181,6 +212,8 @@ func _update(delta: float) -> void:
 		if gone:
 			_wisps[i] = _spawn(false)
 			continue
+		if not draw:
+			continue
 		var across := Vector2(-dir.y, dir.x)
 		var hover := float(w["hover"]) + sin(float(w["bob"])) * 1.2
 		for puff in w["puffs"]:
@@ -202,6 +235,9 @@ func _update(delta: float) -> void:
 			var a := fade * float(w["opacity"])
 			drawn.append([eye.distance_squared_to(origin), xf,
 				Color(float(puff["seed"]), a, float(puff["billow"]), float(puff["lean"]))])
+	if not draw:
+		_mm.visible_instance_count = 0
+		return
 	drawn.sort_custom(func(a: Array, b: Array) -> bool: return float(a[0]) > float(b[0]))
 	_mm.visible_instance_count = drawn.size()
 	for i in drawn.size():
