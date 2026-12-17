@@ -3563,7 +3563,10 @@ func _build_crash_site() -> void:
 	sun.light_color = Color(1.0, 0.95, 0.85)
 	sun.light_energy = 1.8
 	sun.shadow_enabled = true
-	# Tree shadows reach further off; slightly softened edges.
+	# Tree shadows reach further off; slightly softened edges. Two shadow
+	# cascades, not four: every caster is drawn once per cascade, and four
+	# cost about 13 ms a frame by the wreck (measured on an M4 Air).
+	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
 	sun.directional_shadow_max_distance = 110.0
 	sun.shadow_blur = 1.3
 	# Blend between shadow cascades so tree shadows don't jump as you move.
@@ -4150,6 +4153,17 @@ func _trunk_body(parent: Node, name: String, xf: Transform3D, sc: float, shapes:
 		_add(body, cs, "Shape%d" % i)
 
 
+## A copy of `mesh` with automatic distance versions (LODs), the ones Godot
+## makes for imported models.
+func _with_lods(mesh: ArrayMesh) -> ArrayMesh:
+	var im := ImporterMesh.new()
+	for sf in mesh.get_surface_count():
+		im.add_surface(mesh.surface_get_primitive_type(sf), mesh.surface_get_arrays(sf), [], {},
+			mesh.surface_get_material(sf), mesh.surface_get_name(sf), mesh.surface_get_format(sf))
+	im.generate_lods(25.0, 60.0, [])
+	return im.get_mesh()
+
+
 func _build_redwoods(site: Node3D, ground_y: float) -> Array:
 	var script := load("res://world/redwood.gd") as GDScript
 	var rmats: Array = script.call("make_materials")
@@ -4169,6 +4183,11 @@ func _build_redwoods(site: Node3D, ground_y: float) -> Array:
 			tree.set("lod", lod)
 			var built: Array = tree.call("build_meshes")
 			tree.free()
+			# The near bark (about 25,000 triangles) gets simpler versions
+			# for the middle distance, which Godot switches between by
+			# on-screen size; the foliage keeps its one shape (the outline).
+			if lod == 0:
+				built[0] = _with_lods(built[0])
 			var pair := []
 			for part in 2:
 				var path := "res://world/redwoods/kind%d_lod%d_%s.res" % [k, lod, ["bark", "foliage"][part]]

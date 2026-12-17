@@ -38,6 +38,11 @@ const CELL := 12.0
 ## a second pass joins those.
 const SETTLE_FRAMES := 3
 const LATE_FRAMES := 60
+## Meshes with more triangles than this aren't joined: joining saves a draw
+## call, nothing for a mesh this size, and the joined copy would lose the
+## mesh's distance versions (LODs), so it would be drawn in full detail at
+## any distance. (Joining these also took seconds, a hitch after loading.)
+const BIG_TRIANGLES := 4000
 ## Most time spent joining in one frame (milliseconds).
 const BUDGET_MS := 4.0
 
@@ -184,6 +189,17 @@ func _mergeable(mi: MeshInstance3D, root: Node3D, keep: Dictionary) -> bool:
 	return _why_not(mi, root, keep) == ""
 
 
+func _triangles(mesh: Mesh) -> int:
+	var am := mesh as ArrayMesh
+	if am == null:
+		return 0
+	var t := 0
+	for s in am.get_surface_count():
+		var n := am.surface_get_array_index_len(s)
+		t += (n if n > 0 else am.surface_get_array_len(s)) / 3
+	return t
+
+
 ## Why a mesh can't be joined ("" if it can).
 func _why_not(mi: MeshInstance3D, root: Node3D, keep: Dictionary) -> String:
 	if mi.mesh == null or mi.has_meta("batched_mesh"):
@@ -196,6 +212,8 @@ func _why_not(mi: MeshInstance3D, root: Node3D, keep: Dictionary) -> String:
 		return "transparency/overlay"
 	if mi.mesh is ArrayMesh and (mi.mesh as ArrayMesh).get_blend_shape_count() > 0:
 		return "blend shapes"
+	if _triangles(mi.mesh) > BIG_TRIANGLES:
+		return "big (keeps its own distance versions)"
 	var n: Node = mi
 	while n and n != root:
 		if keep.has(n):

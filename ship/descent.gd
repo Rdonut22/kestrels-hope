@@ -131,6 +131,8 @@ func _build_world() -> void:
 	_sun.light_energy = 1.8
 	_sun.shadow_enabled = true
 	_sun.directional_shadow_max_distance = 60.0
+	# Two shadow cascades, not four: every caster is drawn once per cascade.
+	_sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
 	_sun.basis = Basis.looking_at(-_to_sun, Vector3.UP)
 	_world.add_child(_sun)
 	# The moon: a coarse sphere for orbit, and a finer cap of the same
