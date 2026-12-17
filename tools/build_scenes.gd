@@ -4307,7 +4307,7 @@ func _gltf_scene(path: String) -> Node:
 ## [Transform3D, colour] from the old box petals: their position and size
 ## are kept, the model is picked from where they are.
 const FLOWER_TILE := 16.0
-const FLOWER_RANGE := 50.0
+const FLOWER_RANGE := 30.0
 
 
 func _build_flowers(site: Node3D, spots: Array, ground_y: float) -> void:

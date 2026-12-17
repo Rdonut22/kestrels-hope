@@ -55,8 +55,8 @@ var _t := 0.0
 ## The small lamps (in the wreck, on the junk piles) fade out past this many
 ## metres from the camera: from further off their light on the few metres
 ## round them isn't seen, but every lamp still cost every object near it.
-const LAMP_FADE_BEGIN := 32.0
-const LAMP_FADE_LENGTH := 10.0
+const LAMP_FADE_BEGIN := 20.0
+const LAMP_FADE_LENGTH := 6.0
 const SMALL_LAMP_RANGE := 10.0
 
 
