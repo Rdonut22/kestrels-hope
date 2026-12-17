@@ -52,8 +52,23 @@ var _ready_done := false
 var _t := 0.0
 
 
+## The small lamps (in the wreck, on the junk piles) fade out past this many
+## metres from the camera: from further off their light on the few metres
+## round them isn't seen, but every lamp still cost every object near it.
+const LAMP_FADE_BEGIN := 32.0
+const LAMP_FADE_LENGTH := 10.0
+const SMALL_LAMP_RANGE := 10.0
+
+
 func _ready() -> void:
 	var root := get_parent()
+	for l in root.find_children("*", "Light3D", true, false):
+		var range_m: float = l.get("omni_range") if l is OmniLight3D else (l.get("spot_range") if l is SpotLight3D else INF)
+		if range_m <= SMALL_LAMP_RANGE:
+			var light := l as Light3D
+			light.distance_fade_enabled = true
+			light.distance_fade_begin = LAMP_FADE_BEGIN
+			light.distance_fade_length = LAMP_FADE_LENGTH
 	for path in ["CrashSite/EastForest", "CrashSite/Redwoods"]:
 		var r := root.get_node_or_null(path)
 		if r:

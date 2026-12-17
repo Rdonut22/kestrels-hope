@@ -4306,6 +4306,10 @@ func _gltf_scene(path: String) -> Node:
 ## model under "Flowers", at the spots the meadow layout picked. `spots` are
 ## [Transform3D, colour] from the old box petals: their position and size
 ## are kept, the model is picked from where they are.
+const FLOWER_TILE := 16.0
+const FLOWER_RANGE := 50.0
+
+
 func _build_flowers(site: Node3D, spots: Array, ground_y: float) -> void:
 	var scene := _gltf_scene("res://world/models/source/flowers.glb")
 	var parts := scene.find_children("*", "MeshInstance3D", true, false)
@@ -4330,31 +4334,41 @@ func _build_flowers(site: Node3D, spots: Array, ground_y: float) -> void:
 	mat.backlight = Color(0.55, 0.55, 0.5)
 	_save_resource(mat, "res://world/models/flowers.tres")
 	var root := _add(site, Node3D.new(), "Flowers")
-	var items := []
-	for part in parts:
-		items.append([])
+	# One multimesh per flower model and FLOWER_TILE-sized tile, so tiles
+	# past FLOWER_RANGE (where a flower is a speck) aren't drawn: one
+	# multimesh for the whole meadow was drawn in full from anywhere.
+	var items := {}   # Vector3i(tile x, tile z, model) -> [Transform3D...]
 	for spot in spots:
 		var xf: Transform3D = spot[0]
 		var at := Vector3(xf.origin.x, ground_y, xf.origin.z)
 		var k := int(absf(at.x * 13.7 + at.z * 7.3)) % parts.size()
 		var size := xf.basis.get_scale().x * 7.0
 		var turn := Basis(Vector3.UP, fposmod(at.x * 3.1 + at.z * 1.7, TAU))
-		(items[k] as Array).append(Transform3D(turn.scaled(Vector3.ONE * size) * (parts[k] as MeshInstance3D).transform.basis, at))
+		var key := Vector3i(floori(at.x / FLOWER_TILE), floori(at.z / FLOWER_TILE), k)
+		if not items.has(key):
+			items[key] = []
+		(items[key] as Array).append(Transform3D(turn.scaled(Vector3.ONE * size) * (parts[k] as MeshInstance3D).transform.basis, at))
 	for k in parts.size():
-		var mi: MeshInstance3D = parts[k]
-		var mesh: ArrayMesh = mi.mesh
+		var mesh: ArrayMesh = (parts[k] as MeshInstance3D).mesh
 		mesh.surface_set_material(0, mat)
-		_save_resource(mesh, "res://world/models/%s.res" % String(mi.name).to_snake_case())
+		_save_resource(mesh, "res://world/models/%s.res" % String((parts[k] as MeshInstance3D).name).to_snake_case())
+	var keys := items.keys()
+	keys.sort()
+	for key: Vector3i in keys:
+		var mi: MeshInstance3D = parts[key.z]
+		var list: Array = items[key]
 		var mm := MultiMesh.new()
 		mm.transform_format = MultiMesh.TRANSFORM_3D
-		mm.mesh = mesh
-		mm.instance_count = (items[k] as Array).size()
+		mm.mesh = mi.mesh
+		mm.instance_count = list.size()
 		for i in mm.instance_count:
-			mm.set_instance_transform(i, items[k][i])
+			mm.set_instance_transform(i, list[i])
 		var mmi := MultiMeshInstance3D.new()
 		mmi.multimesh = mm
 		mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		_add(root, mmi, String(mi.name))
+		mmi.visibility_range_end = FLOWER_RANGE
+		mmi.visibility_range_end_margin = 8.0
+		_add(root, mmi, "%s_%d_%d" % [mi.name, key.x, key.y])
 	scene.free()
 
 
