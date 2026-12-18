@@ -96,8 +96,11 @@ The final result should be a functioning, reusable Godot asset that resembles th
 
 ## Pushing to main (required)
 
-The user pulls `main` with GitHub Desktop, so that's where finished work has to land, but only when they say so.
+The user pulls `main` with GitHub Desktop, so that's where finished work has to land.
 
-- When a change is ready: show the user previews (screenshots or renders), then ask whether they want it pushed to `main`. Don't push or merge before they say yes.
+- Always push to `main` after coding something, without asking. The user said so on 2026-12-17: "Stop asking me to push unless it could cause a critical error. Always push after coding something."
+- Before pushing, `tools/check.sh --quick` must pass and the change must be committed.
+- Ask first only when a push could cause a critical error: the game failing to start or a scene failing to load, a known-failing test you introduced, lost or overwritten work, or a force-push or history rewrite. Otherwise push and tell the user it's pushed.
+- Previews (screenshots or renders) are still worth offering for visual changes, but they no longer gate the push.
 - Commit locally as you go; that needs no approval.
 - If pushing is blocked or the merge has conflicts, tell the user plainly.
