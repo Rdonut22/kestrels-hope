@@ -3,17 +3,20 @@ extends Interactable
 ## The pilot's chair. Sitting gives a first-person view of the dashboard and
 ## the center console; Space stands up. The console's left lever (the T
 ## grip, toward the pilot) is the throttle, the other two are the ship's
-## systems. Whatever you look at lights up.
+## systems.
 ##
-## The throttle is worked by hand: look at it, hold W to take hold of it
-## and push the mouse forward to drive it up its slot (the camera stays put
-## while you hold it). It gets stiffer the further it goes. On a controller:
-## hold the right trigger and push the right stick up.
+## The throttle is worked by hand. Look at it and the whole lever shows a
+## white silhouette (the same outline as the hover bike's parts). Hold E to
+## take hold of it, and tap W, hard and fast, to force it up its slot in the
+## center console (the camera stays put while you hold it). Each tap moves it
+## less the higher it is. On a controller: hold the right trigger (or X) and
+## flick the left stick up.
 ##
-##   before the reroute   it fights back: past about 40% the engine
+##   before the reroute   it fights back, sliding down between taps; tap fast
+##                        enough to get it about 40% up and the engine
 ##                        struggles and dies, the lever snaps back down, and
 ##                        Meki sends Gana to engineering (flag "meki_waiting").
-##                        Let go early and it springs back down.
+##                        Let go of E early and it springs back down.
 ##   power restored       systems: [E] turn everything on (cockpit_panel.gd),
 ##                        and Meki says to ease the throttle up.
 ##   everything on        it holds where you leave it; the engine spools up
@@ -21,16 +24,17 @@ extends Interactable
 ##                        starts (world/crash_landing.gd, in the crash site).
 
 const LOOK_ANGLE := deg_to_rad(11.0)
-## Throttle travel per pixel of mouse pushed forward, before resistance.
-const PUSH_PER_PX := 0.0016
-## Without power: where it stalls, and how hard it pulls back while held.
+## Throttle travel per tap of W at the bottom of the slot (less the
+## higher it is), without power and with everything on.
+const TAP_PUSH := 0.07
+const TAP_PUSH_POWERED := 0.06
+## Without power: where it stalls, and how hard it slides back down between
+## taps while held (per second, more the higher it is): about four taps a
+## second keep it rising near the stall point.
 const STALL_AT := 0.42
-const SPRING := 0.6
+const SPRING := 0.35
 ## How fast it returns when let go (without power), per second.
 const RETURN_SPEED := 3.0
-## The right stick held fully up pushes like this many pixels of mouse a
-## second (ui/gamepad.gd: hold the right trigger to take hold).
-const STICK_PX := 700.0
 const STRUGGLE := "res://audio/sfx/engine_struggle.ogg"
 const RUMBLE := "res://audio/sfx/engine_rumble.ogg"
 
@@ -45,8 +49,8 @@ var _busy := false
 var _throttle := 0.0   # 0 back (idle) .. 1 pushed to the top stop
 var _grip := false
 var _strain: AudioStreamPlayer
-var _ring: MeshInstance3D
-var _ring_mat: StandardMaterial3D
+var _glow: Node3D   # the lever's white silhouette (hoverbike_switches.gd)
+var _hint: LeverHint   # the "MOVE LEVER" panel (ui/lever_hint.gd)
 var _sfx: AudioStreamPlayer
 var _rumble: AudioStreamPlayer
 
@@ -157,6 +161,8 @@ func _process(delta: float) -> void:
 		_grip = false
 	_set_look(look)
 	_work_throttle(delta)
+	if _hint:
+		_hint.set_state(_grip, _throttle)
 
 
 # ---------- the throttle ----------
@@ -177,18 +183,13 @@ func _angle_to_throttle(cam: Camera3D, fwd: Vector3) -> float:
 	return best
 
 
-## Holding W keeps hold of it; the mouse moves it (seated_input). Without
-## power it pulls back against the hand and stalls; with everything on it
-## stays where it's left and the engine follows it.
+## Holding E keeps hold of it; taps of W shove it up (seated_input). Without
+## power it slides back down against the hand and stalls; with everything on
+## it stays where it's left and the engine follows it.
 func _work_throttle(delta: float) -> void:
 	var powered: bool = _panel().systems_on()
 	if _grip and not _holding():
 		_grip = false
-	# On a controller: hold the right trigger, push the right stick up.
-	if _grip and InputMap.has_action("look_up"):
-		var stick := Input.get_axis("look_down", "look_up")
-		if absf(stick) > 0.0:
-			_push_throttle(stick * STICK_PX * delta)
 	if powered:
 		if _throttle > 0.0:
 			_accelerate(_throttle)
@@ -209,27 +210,26 @@ func _work_throttle(delta: float) -> void:
 	_pose_throttle()
 
 
-## Taking hold: W, or a controller's right trigger.
+## Keeping hold: E, or a controller's right trigger.
 func _holding() -> bool:
-	return Input.is_action_pressed("move_forward") or (InputMap.has_action("grip") and Input.is_action_pressed("grip"))
+	return Input.is_action_pressed("interact") or (InputMap.has_action("grip") and Input.is_action_pressed("grip"))
 
 
-## While the throttle's held the right stick pushes it, not the view.
+## While the throttle's held the view stays put.
 func captures_look() -> bool:
 	return _grip
 
 
-## Mouse forward pushes it up: each pixel moves it less the higher it is
-## (much less without power). Pulling back is easy.
-func _push_throttle(px: float) -> void:
+## One tap of W while holding it: a shove up the slot, smaller the higher it
+## is (much smaller without power, as the engine fights it).
+func _tap_throttle() -> void:
 	var powered: bool = _panel().systems_on()
-	if px > 0.0:
-		var give := (1.0 - 0.55 * _throttle) if powered else (1.0 - 0.7 * _throttle / STALL_AT)
-		_throttle += px * PUSH_PER_PX * maxf(give, 0.25)
-	else:
-		_throttle += px * PUSH_PER_PX
+	var give := (1.0 - 0.5 * _throttle) if powered else (1.0 - 0.6 * _throttle / STALL_AT)
+	_throttle += (TAP_PUSH_POWERED if powered else TAP_PUSH) * maxf(give, 0.25)
 	_throttle = clampf(_throttle, 0.0, 1.0)
 	_pose_throttle()
+	if _hint:
+		_hint.tap()
 
 
 ## Lever angle from _throttle, with a shudder while it's fighting the hand.
@@ -242,8 +242,6 @@ func _pose_throttle() -> void:
 		var k := _throttle / STALL_AT
 		a += sin(Time.get_ticks_msec() * 0.09) * 0.006 * k
 	t.rotation.x = a
-	if _ring and _ring.visible and _looking == "throttle":
-		_ring.global_position = _panel().lever_point(0) + Vector3(0, 0.05, 0)
 
 
 ## The engine trying to catch while the lever's pushed without power.
@@ -264,46 +262,45 @@ func _set_look(what: String) -> void:
 	if what == _looking:
 		return
 	_looking = what
-	if what == "":
-		if _ring:
-			_ring.visible = false
-		return
-	_make_ring()
-	var panel := _panel()
-	var at: Vector3 = panel.lever_point(0) if what == "throttle" else (panel.lever_point(1) + panel.lever_point(2)) * 0.5
-	_ring.global_position = at + Vector3(0, 0.05, 0)
-	_ring.scale = Vector3.ONE * (1.0 if what == "throttle" else 1.8)
-	_ring.visible = true
+	# The whole throttle lever outlined in white while it's looked at or held
+	# (nothing else: the systems levers are named by the prompt).
+	var lit := what == "throttle"
+	if lit:
+		_make_glow()
+		_make_hint()
+	if _glow:
+		_glow.call("set_highlighted", lit, false)
+	# The "MOVE LEVER" panel says how: hold E, tap W.
+	if _hint:
+		_hint.show_hint(lit)
 
 
-## The amber glow around whatever lever you're looking at.
-func _make_ring() -> void:
-	if _ring:
+func _make_hint() -> void:
+	if _hint and is_instance_valid(_hint):
 		return
-	_ring = MeshInstance3D.new()
-	var tm := TorusMesh.new()
-	tm.inner_radius = 0.045
-	tm.outer_radius = 0.058
-	tm.rings = 16
-	tm.ring_segments = 6
-	_ring.mesh = tm
-	_ring_mat = StandardMaterial3D.new()
-	_ring_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	_ring_mat.albedo_color = Color(1.0, 0.7, 0.25)
-	_ring_mat.no_depth_test = true
-	_ring_mat.render_priority = 1
-	_ring.material_override = _ring_mat
-	_ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	get_tree().current_scene.add_child(_ring)
-	var glow := OmniLight3D.new()
-	glow.light_color = Color(1.0, 0.65, 0.25)
-	glow.light_energy = 0.6
-	glow.omni_range = 0.35
-	_ring.add_child(glow)
-	var tw := create_tween().set_loops()
-	tw.tween_property(_ring_mat, "albedo_color:a", 0.45, 0.6)
-	tw.tween_property(_ring_mat, "albedo_color:a", 1.0, 0.6)
-	_ring_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	var h := hud()
+	if h == null:
+		return
+	_hint = LeverHint.new()
+	_hint.name = "LeverHint"
+	# A plain child of the HUD, not an overlay: overlays freeze the player.
+	h.add_child(_hint)
+
+
+## The throttle's outline: the same white silhouette as the hover bike's
+## parts, borrowed from Interactable (world/vehicles/hoverbike_switches.gd).
+func _make_glow() -> void:
+	if _glow:
+		return
+	var lever: Node3D = _panel().throttle() if _panel().has_method("throttle") else null
+	if lever == null:
+		return
+	_glow = Node3D.new()
+	_glow.name = "ThrottleGlow"
+	_glow.set_script(load("res://world/vehicles/hoverbike_switches.gd"))
+	var targets: Array[Node] = [lever]
+	_glow.set("targets", targets)
+	add_child(_glow)
 
 
 # ---------- seated input ----------
@@ -314,8 +311,8 @@ func seated_prompt(_p: Node) -> String:
 	match _looking:
 		"throttle":
 			if _grip:
-				return "[Mouse forward] Push the throttle up      [Release W] Let go"
-			return "[Hold W] Take the throttle"
+				return "[Tap W] Push it up      [Release E] Let go"
+			return "[Hold E] Take the throttle"
 		"systems":
 			return "[E] Turn everything on"
 	return "[Space] Stand up"
@@ -325,12 +322,12 @@ func seated_input(_player_node: Node, event: InputEvent) -> bool:
 	if _busy:
 		return not event is InputEventMouseMotion
 	if _grip:
-		if event is InputEventMouseMotion:
-			# Raw mouse movement, so the lever feels the same at any window size.
-			_push_throttle(-(event as InputEventMouseMotion).screen_relative.y)
-			return true
-		return not event.is_action_pressed("jump") and not event.is_action_pressed("move_back")
-	if (event.is_action_pressed("move_forward") or event.is_action_pressed("grip")) and _looking == "throttle":
+		# Each fresh press of W (or a flick of the left stick up) shoves it.
+		if event.is_action_pressed("move_forward"):
+			_tap_throttle()
+		# Nothing else while it's held: no looking round, no standing up.
+		return true
+	if (event.is_action_pressed("interact") or event.is_action_pressed("grip")) and _looking == "throttle":
 		_grip = true
 		return true
 	if not event.is_action_pressed("interact"):

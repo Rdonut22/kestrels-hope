@@ -14,7 +14,7 @@ extends RefCounted
 ##   east           back, close; brake on the bike
 ##   north          the discoveries panel
 ##   L3             run (boost on the bike)
-##   right trigger  hold the cockpit throttle (push it with the right stick)
+##   right trigger  hold the cockpit throttle (flick the left stick up to push it)
 ##   d-pad          up read, down drink, left vitals, right headlight
 ##   Start          pause      Back / Select  wrist terminal
 ##   in menus       d-pad or left stick to move, south to choose, east back

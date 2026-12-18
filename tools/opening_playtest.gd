@@ -6,7 +6,7 @@ extends SceneTree
 ## "Look outside" at the window; the beacon gate (can't leave the quarters
 ## until the beacon's checked); reading the beacon's screen (no dialogue);
 ## Meki's talk on walking into the cockpit; the pilot seat: pushing the
-## throttle by hand (hold W, mouse forward) stalls and snaps back, the
+## throttle by hand (hold E, tap W) stalls and snaps back, the
 ## reroute (simulated), "turn everything on", and pushing the throttle to
 ## the top stop until the crash site loads.
 ## Checks every line and speaker in order, the dialogue box's press rules,
@@ -287,26 +287,34 @@ func _run() -> void:
 	var panel: Node = seat.call("_panel")
 	_look_at(player, panel.call("lever_point", 0))
 	await create_timer(0.3).timeout
-	_check(seat.get("_looking") == "throttle" and seat.seated_prompt(player) == "[Hold W] Take the throttle", "looking at the left lever highlights the throttle")
-	var ring: MeshInstance3D = seat.get("_ring")
-	_check(ring != null and ring.visible, "the throttle lights up")
+	_check(seat.get("_looking") == "throttle" and seat.seated_prompt(player) == "[Hold E] Take the throttle", "looking at the left lever highlights the throttle")
+	await create_timer(0.3).timeout
+	var glow: Node = seat.get("_glow")
+	var outlines: Array = glow.get("_outlines") if glow else []
+	_check(not outlines.is_empty() and (outlines[0] as Node3D).visible and seat.get("_ring") == null,
+		"the whole lever shows a white silhouette (no ring) [glow %s, %d outlines]" % [glow != null, outlines.size()])
+	var hint: Control = seat.get("_hint")
+	_check(hint != null and hint.get("_shown") == true, "the MOVE LEVER panel shows (hold E + tap W)")
 	var lever: Node3D = panel.call("throttle")
 	_check(lever != null and is_equal_approx(lever.rotation.x, CockpitFitout.THROTTLE_REST), "the throttle stands pulled back in its slot")
+	_check(lever.get_node_or_null("Lever") is MeshInstance3D, "the lever's mesh is its own (not joined into the static meshes), so it moves")
 	await _shot("7_throttle")
-	# Hold W and push the mouse forward: it fights back, stalls and snaps down.
+	# Hold E and tap W: it fights back, stalls and snaps down.
 	await _grab()
-	_check(seat.get("_grip") == true, "holding W takes hold of the throttle")
+	_check(seat.get("_grip") == true, "holding E takes hold of the throttle")
+	_check(seat.seated_prompt(player) == "[Tap W] Push it up      [Release E] Let go", "the prompt says to tap W")
 	var high := 0.0
 	var r := []
 	for i in 400:
 		if gs.has_flag("meki_waiting") or seat.get("_busy"):
 			break
-		await _mouse(-14.0)
+		await _tap()
 		high = maxf(high, float(seat.get("_throttle")))
 	_check(high > 0.3 and lever.rotation.x < CockpitFitout.THROTTLE_REST - 0.2, "the lever moves up its slot (reached %.2f)" % high)
-	Input.action_release("move_forward")
+	_let_go()
 	await create_timer(0.5).timeout
 	_check(float(seat.get("_throttle")) < 0.05, "without power it snaps back down")
+	_check(hint.get("_shown") == false, "the panel goes when the lever fails")
 	r = await _play(hbox, REROUTE, _nothing)
 	_same(r, REROUTE, "the throttle fails")
 	_check(gs.has_flag("meki_waiting"), "Meki heads for engineering (meki_waiting)")
@@ -325,13 +333,13 @@ func _run() -> void:
 	_check(panel.call("systems_on"), "everything's on (all three switches)")
 	_look_at(player, panel.call("lever_point", 0))
 	await create_timer(0.3).timeout
-	_check(seat.seated_prompt(player) == "[Hold W] Take the throttle", "then the throttle again")
+	_check(seat.seated_prompt(player) == "[Hold E] Take the throttle", "then the throttle again")
 	await _shot("8_throttle_up")
 	await _grab()
 	# Half way, then let go: with power it stays put.
 	while float(seat.get("_throttle")) < 0.5:
-		await _mouse(-14.0)
-	Input.action_release("move_forward")
+		await _tap()
+	_let_go()
 	await create_timer(0.6).timeout
 	_check(float(seat.get("_throttle")) >= 0.5 and not gs.has_flag("landing_started"), "with power it holds where it's left")
 	await _shot("9_throttle_half")
@@ -341,9 +349,9 @@ func _run() -> void:
 	_check(seat.get("_grip") == true, "it can be taken hold of again part way up")
 	var n := 0
 	while n < 600 and not gs.has_flag("landing_started"):
-		await _mouse(-14.0)
+		await _tap()
 		n += 1
-	Input.action_release("move_forward")
+	_let_go()
 	_check(gs.has_flag("landing_started"), "pushing the throttle to the top stop starts the landing")
 	var t := 0.0
 	while t < 15.0 and (current_scene == null or current_scene.scene_file_path != "res://crash_site.tscn"):
@@ -359,13 +367,36 @@ func _run() -> void:
 
 
 ## Hold W (as the seat sees it: the press event, then held).
+## Hold E (kept held until _let_go).
 func _grab() -> void:
+	var down := InputEventAction.new()
+	down.action = "interact"
+	down.pressed = true
+	Input.action_press("interact")
+	Input.parse_input_event(down)
+	await process_frame
+	await process_frame
+
+
+func _let_go() -> void:
+	Input.action_release("interact")
+	var up := InputEventAction.new()
+	up.action = "interact"
+	up.pressed = false
+	Input.parse_input_event(up)
+
+
+## One tap of W: down, a frame, up, a frame.
+func _tap() -> void:
 	var down := InputEventAction.new()
 	down.action = "move_forward"
 	down.pressed = true
-	Input.action_press("move_forward")
 	Input.parse_input_event(down)
 	await process_frame
+	var up := InputEventAction.new()
+	up.action = "move_forward"
+	up.pressed = false
+	Input.parse_input_event(up)
 	await process_frame
 
 

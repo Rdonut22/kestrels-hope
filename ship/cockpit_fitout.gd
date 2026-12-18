@@ -649,6 +649,8 @@ func _throttle(console: Node3D) -> void:
 	pivot.name = "Throttle"
 	pivot.position = Vector3(0, THROTTLE_AXIS.x, THROTTLE_AXIS.y)
 	pivot.add_to_group("throttle_lever")
+	# It moves, so it stays out of the joined static meshes (world/static_batch.gd).
+	pivot.set_meta("batch_keep", true)
 	mi.add_child(pivot)
 	var lever := MeshInstance3D.new()
 	lever.name = "Lever"

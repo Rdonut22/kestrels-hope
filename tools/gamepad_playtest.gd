@@ -104,7 +104,7 @@ func _run() -> void:
 	await _button(JOY_BUTTON_B, false)
 	_check(not paused, "B closes the pause menu")
 	# The pilot seat: look with the stick, take the throttle with the trigger,
-	# push it with the stick.
+	# push it with flicks of the left stick.
 	Game.state().set_flag("cockpit_briefed")
 	var seat: Node3D = get_first_node_in_group("pilot_seat")
 	player.call("sit", seat)
@@ -141,16 +141,18 @@ func _run() -> void:
 	await _frames(3)
 	_check(seat.get("_grip") == true, "the right trigger takes hold of the throttle")
 	var view: Vector2 = player.get("_sit_look")
-	await _axis(JOY_AXIS_RIGHT_Y, -1.0)
 	var high := 0.0
-	for i in 40:
-		await process_frame
+	for i in 8:
+		await _axis(JOY_AXIS_LEFT_Y, -1.0)
+		await _axis(JOY_AXIS_LEFT_Y, 0.0)
 		high = maxf(high, float(seat.get("_throttle")))
 		if seat.get("_busy"):
 			break
-	await _axis(JOY_AXIS_RIGHT_Y, 0.0)
+	await _axis(JOY_AXIS_RIGHT_X, 1.0)
+	await _frames(5)
+	await _axis(JOY_AXIS_RIGHT_X, 0.0)
 	await _axis(JOY_AXIS_TRIGGER_RIGHT, 0.0)
-	_check(high > 0.2, "the right stick pushes the throttle up (reached %.2f)" % high)
-	_check((player.get("_sit_look") as Vector2).distance_to(view) < 0.01, "while it's held the stick moves the throttle, not the view")
+	_check(high > 0.2, "flicks of the left stick push the throttle up (reached %.2f)" % high)
+	_check((player.get("_sit_look") as Vector2).distance_to(view) < 0.01, "while it's held the view stays put")
 	print("FAILS: %d" % fails)
 	quit(1 if fails else 0)
