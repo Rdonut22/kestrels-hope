@@ -318,6 +318,14 @@ func _run() -> void:
 	r = await _play(hbox, REROUTE, _nothing)
 	_same(r, REROUTE, "the throttle fails")
 	_check(gs.has_flag("meki_waiting"), "Meki heads for engineering (meki_waiting)")
+	# Talking to Meki in space: one line, the same every time, no ship-link menu.
+	var talk: Node = null
+	for n in get_nodes_in_group("interactables"):
+		if n.get_script() == load("res://interactables/meki_talk.gd"):
+			talk = n
+	_check(talk != null and talk.call("space_hint") == talk.call("space_hint") and String(talk.call("space_hint")).begins_with("Engineering."),
+		"Meki's talk in space is the one engineering line")
+	_check(current_scene.find_child("ShipComputer", true, false) == null, "no ship computer wall screen in the space cockpit")
 	var socket: Node = ship.get_node_or_null("Interactables/JackSocket")
 	_check(socket != null and socket.call("_waiting"), "the jack socket is ready for the reroute")
 	# The reroute puzzle is its own test (reroute_puzzle); here, solved.
