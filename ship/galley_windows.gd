@@ -75,6 +75,10 @@ const KETTLE_SCALE := 0.4
 const KETTLE_BOTTOM := 0.952
 const KETTLE_AT := Vector2(0.4, -0.1)
 const STOVE_AT := Vector2(5.86, -5.1)   # (x, z) of its centre on the counter
+## Cooking (cooking/) is shelved for later (the user's call, December
+## 2026): the galley is set dressing until this is true again. The code and
+## its playtest (tools/cooking_playtest.gd) are kept.
+const COOKING := false
 const CHEF_TRACK_X := 5.98    # the chefbot's track, over the window counter
 const RADIO_AT := Vector2(5.98, -3.9)   # (x, z) on the window counter, right of the stove
 const RADIO_YAW := -2.2                  # its front toward the galley, turned a little to the stove
@@ -266,7 +270,7 @@ func _build() -> void:
 	# ship's static meshes: world/static_batch.gd).
 	for part: Node3D in [stove, pan, kettle, cab]:
 		part.set_meta("batch_keep", true)
-	if not Engine.is_editor_hint():
+	if COOKING and not Engine.is_editor_hint():
 		var kitchen := Kitchen.new()
 		kitchen.name = "Kitchen"
 		kitchen.stove = stove

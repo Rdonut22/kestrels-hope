@@ -661,9 +661,12 @@ func _build_ship() -> void:
 	# Things you can use.
 	var use := _add(scene_root, Node3D.new(), "Interactables")
 
-	var computer := _interactable(use, "ShipComputer", "ship_computer", Vector3(5.3, 0.9, -8.4), {"prompt": "Use ship computer"})
-	var screen := _mesh_box(computer, "Screen", Vector3(0.1, 0.75, 0), Vector3(0.04, 0.45, 1.0), "screen_cyan")
-	screen.rotation.z = 0.17
+	# The ship computer's wall screen in the cockpit: only in the crashed ship
+	# (the user took it out of the ship in space, December 2026).
+	if crashed:
+		var computer := _interactable(use, "ShipComputer", "ship_computer", Vector3(5.3, 0.9, -8.4), {"prompt": "Use ship computer"})
+		var screen := _mesh_box(computer, "Screen", Vector3(0.1, 0.75, 0), Vector3(0.04, 0.45, 1.0), "screen_cyan")
+		screen.rotation.z = 0.17
 
 	# In space the desk display plays Gana's recorded emergency transmission
 	# (the opening); after the crash it's his personal log.
@@ -698,7 +701,7 @@ func _build_ship() -> void:
 		panel.set_script(load("res://ship/cockpit_panel.gd"))
 		_add(scene_root, panel, "CockpitPanel")
 		_interactable(use, "PilotSeat", "pilot_seat", Vector3(3.3, 0.0, -11.0),
-			{"interact_range": 1.2, "panel_path": NodePath("../../CockpitPanel"), "computer_path": NodePath("../ShipComputer")})
+			{"interact_range": 1.2, "panel_path": NodePath("../../CockpitPanel")})
 		# The jack socket on the back wall beside it: Meki plugs in here.
 		var socket: Node3D = (load("res://ship/mechanical_assembly.tscn") as PackedScene).instantiate()
 		socket.set("outer_radius", 0.2)
