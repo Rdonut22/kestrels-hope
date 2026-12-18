@@ -1,7 +1,7 @@
 extends SceneTree
 
 ## The storm after the crash (world/storm/storm.gd): it comes in with the
-## wake-up, rains all night (rain, windows, sound, Gana's breath), eases off
+## wake-up, rains all night (rain, windows, sky, sound, cold air), eases off
 ## before dawn and is over for good once the sun's up. Runs headless: what
 ## it checks is the logic, not how it looks.
 
@@ -55,8 +55,17 @@ func _run() -> void:
 	if clouds:
 		_check(float(clouds.get("coverage")) > 0.95, "the sky's closed in (coverage %.2f)" % float(clouds.get("coverage")))
 	var player: Node3D = current_scene.get_node("Player")
-	var breath: Node = player.get_node_or_null("Breath")
-	_check(breath != null and storm.cold() > 0.9, "it's cold: Gana's breath steams (cold %.2f)" % storm.cold())
+	var ship: Node3D = current_scene.get_node("Ship")
+	var out_air := Temperature.air_at(self, ship.to_global(Vector3(14, 1.5, 0)))
+	var in_air := Temperature.air_at(self, ship.to_global(Vector3(0, 1.5, -3)))
+	_check(float(out_air["celsius"]) < 4.0 and (out_air["wind"] as Vector3).length() > 6.0,
+		"outside it's near freezing and blowing hard (%.1f C)" % float(out_air["celsius"]))
+	_check(float(in_air["celsius"]) > float(out_air["celsius"]) and in_air["sheltered"],
+		"the wreck's cabin is out of the wind, a little less cold (%.1f C)" % float(in_air["celsius"]))
+	var sky: ShaderMaterial = (current_scene.get_node("WorldEnvironment") as WorldEnvironment).environment.sky.sky_material
+	_check(float(sky.get_shader_parameter("storm")) > 0.95, "the sky's a solid grey overcast")
+	_check(not (current_scene.get_node("SkyMoons") as Node3D).visible, "no moons through the cloud")
+	_check(inside.volume_db < -9.0, "the storm's quiet inside the hull (%.1f dB at most)" % linear_to_db(Storm.INSIDE_GAIN))
 	var env: Environment = (current_scene.get_node("WorldEnvironment") as WorldEnvironment).environment
 	_check(env.fog_depth_begin < 6.0, "the haze closes in (%.1f m)" % env.fog_depth_begin)
 	# Lightning: a strike lights things up, then dies away.

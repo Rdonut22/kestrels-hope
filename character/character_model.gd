@@ -53,6 +53,18 @@ func _ready() -> void:
 	_raise = WristRaise.new()
 	_raise.name = "WristRaise"
 	_skel.add_child(_raise)
+	# Feeling the cold (character/cold/): posture, shivering, breathing and
+	# breath vapor, the things he does to keep warm. Its pose goes on before
+	# the wrist terminal's, so raising the terminal still wins.
+	var cold_pose := ColdPose.new()
+	cold_pose.name = "ColdPose"
+	_skel.add_child(cold_pose)
+	_skel.move_child(cold_pose, _raise.get_index())
+	var cold_body := ColdBody.new()
+	cold_body.name = "ColdBody"
+	cold_body.model = self
+	cold_body.pose = cold_pose
+	add_child(cold_body)
 	for n in ["Idle", "Walk", "QuickWalk", "Run"]:
 		if anim.has_animation(n):
 			anim.get_animation(n).loop_mode = Animation.LOOP_LINEAR

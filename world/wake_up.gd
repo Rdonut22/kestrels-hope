@@ -48,6 +48,7 @@ func _ready() -> void:
 	var storm := Storm.new()
 	storm.name = "Storm"
 	add_child(storm)
+	_add_cabin_air.call_deferred()
 	var gs := Game.state()
 	if not gs.has_flag(FLAG):
 		return
@@ -78,6 +79,31 @@ func _run(cine: bool) -> void:
 	layer.queue_free()
 	hud.visible = true
 	player.process_mode = Node.PROCESS_MODE_INHERIT
+	# Concussed and frozen: slumped, unsteady and breathing hard at first
+	# (character/cold/cold_body.gd), easing off over a minute and a half.
+	var body := get_tree().get_first_node_in_group("cold_body")
+	if body:
+		body.call("daze", 90.0)
+
+
+## The wreck's cabin air (world/temperature/temperature_zone.gd): out of
+## the wind, a few degrees above the air outside, and unheated until Meki's
+## repair brings the backup power on ("meki_repaired"); then it warms up
+## over a few minutes. The box is the hull (as world/outdoor_music.gd).
+func _add_cabin_air() -> void:
+	var ship := get_tree().current_scene.get_node_or_null("Ship") as Node3D
+	if ship == null:
+		return
+	var zone := TemperatureZone.new()
+	zone.name = "CabinAir"
+	zone.size = Storm.SHIP_MAX - Storm.SHIP_MIN
+	zone.center = (Storm.SHIP_MAX + Storm.SHIP_MIN) * 0.5
+	zone.offset_from_outside = 4.0
+	zone.wind_through = 0.05
+	zone.heated_flag = "meki_repaired"
+	zone.heated_celsius = 19.5
+	zone.warm_up_seconds = 240.0
+	ship.add_child(zone)
 
 
 func _clock() -> Node:

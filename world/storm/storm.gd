@@ -25,8 +25,12 @@ extends Node3D
 ##   lightning    a flash a moment before each thunderclap in the recording
 ##                (THUNDER): close ones bright and just ahead of the bang,
 ##                far ones dimmer and further ahead (light outruns sound).
-##   cold         Gana's breath steams (world/storm/breath.gd) through the
-##                storm and into the early morning.
+##   weather      it's the crash site's weather (group "weather",
+##                outdoor_air()): near freezing and windy while it rages,
+##                which Gana feels (character/cold/, world/temperature/).
+##   thunder       signal thunder(power) at each clap, for Gana's flinch.
+
+signal thunder(power: float)
 
 const STORM_FLAG := "storm"
 const OVER_FLAG := "storm_over"
@@ -39,6 +43,13 @@ const THUNDER := [[9.8, 0.6], [25.5, 0.3], [44.0, 0.7], [58.5, 0.3], [62.5, 0.4]
 	[76.9, 1.0], [94.7, 0.55], [108.7, 0.45], [121.7, 0.95]]
 const RAIN_DROPS := 16000
 const SPLASHES := 384
+## How loud the storm is inside the hull (the muffled copy), and how much
+## of the open-air sound still gets in, at full strength.
+const INSIDE_GAIN := 0.22
+const LEAK_GAIN := 0.03
+## Air at the height of the storm: near freezing, and a hard wind (m/s).
+const STORM_AIR := 2.5
+const STORM_WIND := 9.0
 ## Splashes a second at full strength, within this many metres of Gana.
 const SPLASH_RATE := 520.0
 const SPLASH_RADIUS := 11.0
@@ -89,6 +100,8 @@ var _last_pos := -1.0
 var _flash := 0.0       # lightning brightness now
 var _bolt: DirectionalLight3D
 var _rng := RandomNumberGenerator.new()
+var _sky: ShaderMaterial
+var _moons: Node3D
 ## What the windows were last told (the global rain_amount).
 var glass_wet := 0.0
 
@@ -108,6 +121,10 @@ func _ready() -> void:
 	if _env:
 		_base_fog = Vector2(_env.fog_depth_begin, _env.fog_depth_end)
 		_base_bg = _env.background_energy_multiplier
+		if _env.sky and _env.sky.sky_material is ShaderMaterial:
+			_sky = _env.sky.sky_material as ShaderMaterial
+	_moons = scene.get_node_or_null("SkyMoons") as Node3D
+	add_to_group("weather")
 	for n in scene.find_children("*", "Node", true, false):
 		if n is SkyClouds:
 			_clouds = n
@@ -119,12 +136,6 @@ func _ready() -> void:
 	_build_splashes()
 	_build_bolt()
 	_build_audio()
-	if _player:
-		var breath := Node3D.new()
-		breath.name = "Breath"
-		breath.set_script(load("res://world/storm/breath.gd"))
-		breath.set("storm", self)
-		_player.add_child(breath)
 
 
 func _exit_tree() -> void:
@@ -139,6 +150,16 @@ func strength() -> float:
 ## How cold it is (0..1): Gana's breath shows.
 func cold() -> float:
 	return _cold
+
+
+## The outdoor air for world/temperature/temperature.gd: [celsius, wind
+## (world m/s)]. Only while the storm's on; otherwise the plain climate.
+func outdoor_air(climate_c: float) -> Array:
+	var k := strength()
+	var w := Vector3(1.4, 0.0, 0.5).normalized() * lerpf(1.5, STORM_WIND, k)
+	# The morning after stays raw for a while.
+	var c := lerpf(climate_c, STORM_AIR, maxf(k, _cold * 0.5))
+	return [c, w]
 
 
 func _hour() -> float:
@@ -231,6 +252,13 @@ func _update_light() -> void:
 	if _bolt:
 		_bolt.light_energy = _flash * 2.6
 		_bolt.visible = _flash > 0.01
+	# The sky: a dark grey deck (world/day_sky.gdshader), the moons hidden
+	# behind it.
+	if _sky:
+		_sky.set_shader_parameter("storm", smoothstep(0.0, 0.6, k))
+		_sky.set_shader_parameter("storm_flash", _flash)
+	if _moons:
+		_moons.visible = k < 0.3
 	# The windows, and the rain's own colour: the haze's light, lifted by
 	# lightning.
 	var lit := (_env.fog_light_color if _env else Color(0.4, 0.42, 0.46)).lightened(0.25)
@@ -424,8 +452,8 @@ func _update_audio(_delta: float) -> void:
 		_in.play()
 	# Outside: the full storm; inside the hull it's muffled, and a little of
 	# the open air still comes through the breach.
-	_out.volume_db = linear_to_db(maxf(k * lerpf(0.1, 1.0, _outside), 0.0001))
-	_in.volume_db = linear_to_db(maxf(k * (1.0 - _outside) * 0.9, 0.0001))
+	_out.volume_db = linear_to_db(maxf(k * lerpf(LEAK_GAIN, 1.0, _outside), 0.0001))
+	_in.volume_db = linear_to_db(maxf(k * (1.0 - _outside) * INSIDE_GAIN, 0.0001))
 	# Keep the muffled copy in step with the open-air one.
 	var pos := _out.get_playback_position()
 	if _in.playing and absf(_in.get_playback_position() - pos) > 0.15:
@@ -440,4 +468,6 @@ func _update_audio(_delta: float) -> void:
 			var crossed := (_last_pos < at and at <= pos) if pos >= _last_pos else (at > _last_pos or at <= pos)
 			if crossed:
 				_strike(lerpf(0.35, 1.0, close) * k)
+				# The bang itself, `lead` seconds later.
+				get_tree().create_timer(lead).timeout.connect(func() -> void: thunder.emit(close * k))
 	_last_pos = pos

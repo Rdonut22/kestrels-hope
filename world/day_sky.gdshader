@@ -26,6 +26,13 @@ uniform vec3 sun_dir = vec3(0.6, 0.6, 0.3);
 // sea: the crash site's west coast, world/cliffs/cliffs.gd); else haze.
 uniform float sea_below = 0.0;
 
+// A storm (world/storm/storm.gd): 0 clear .. 1 a solid, dark grey deck of
+// rain cloud over everything, its low scud racing with the wind, lit up by
+// lightning (storm_flash).
+uniform float storm = 0.0;
+uniform float storm_flash = 0.0;
+uniform vec2 storm_wind = vec2(0.02, 0.008);
+
 #include "res://world/sky_common.gdshaderinc"
 #include "res://world/atmosphere_sky.gdshaderinc"
 
@@ -84,10 +91,34 @@ void sky() {
 	} else if (sel < far.x * mountains) {
 		col = rock(saz, sel, far, 3.0, 0.5, 0.3, hz);
 	}
+	if (storm > 0.001) {
+		// The overcast: seen on a flat cloud base overhead, so it bunches up
+		// toward the horizon. Heavy dark bellies, paler rifts, and ragged
+		// low scud moving fast beneath.
+		float up = max(sd.y, 0.035);
+		vec2 base = sd.xz / up * 0.55;
+		float t = TIME;
+		float body = fbm(base * 0.9 + storm_wind * t);
+		float belly = smoothstep(0.3, 0.78, body + 0.25 * (fbm(base * 2.3 - storm_wind * t * 0.6) - 0.5));
+		float scud = smoothstep(0.5, 0.85, fbm(base * 1.6 + vec2(3.1, 7.7) + storm_wind * t * 2.6));
+		float light = mix(0.06, 1.0, day) * (1.0 + storm_flash * 4.0);
+		vec3 pale = vec3(0.36, 0.375, 0.4);
+		vec3 dark = vec3(0.13, 0.14, 0.155);
+		vec3 oc = mix(pale, dark, belly);
+		oc = mix(oc, vec3(0.2, 0.21, 0.225), scud * 0.6);
+		// Toward the horizon it all thins into the rain's grey murk.
+		oc = mix(oc, vec3(0.3, 0.31, 0.33), smoothstep(0.35, 0.0, sel));
+		oc *= light;
+		// Lightning glows bluish inside the cloud.
+		oc += vec3(0.55, 0.6, 0.8) * storm_flash * (1.0 - belly) * 0.6;
+		col = mix(col, oc, storm * (el >= 0.0 ? 1.0 : 0.0));
+		hz = mix(hz, vec3(0.3, 0.31, 0.33) * light, storm);
+	}
 	if (el < 0.0) {
 		// Below the horizon: the far sea (where there's sea; elsewhere the
 		// land and the haze hide it), mirroring this sky.
 		col = sea_below > 0.5 ? atm_far_sea(d, sun, top_color, horizon_color, TIME) : hz;
+		col = mix(col, hz, storm * 0.85);
 	}
 	COLOR = col;
 }
