@@ -12,8 +12,8 @@ survival pressure.
 **Premise.** It's 4023. **Gana**, a pilot from Asura, is stranded on the **Kestrel B26**,
 a mining ship owned by **Ushida Industries**. Pirates attacked near Aphelion, and his
 crewmate **Hale** escaped alone in the pod. After 43 days adrift, the ship is pulled
-down by an unknown signal from an uncharted forest moon. The signal likely comes from
-ruins, probably the **Great Ring**, which is the long-term mystery. **Meki**, the ship's
+down by an unknown signal from an uncharted forest moon. The moon has the **Great
+Ring** and other structures, which don't have a purpose in the game yet. **Meki**, the ship's
 drone, is also the voice of the ship's computer.
 
 **Core loop.** Explore, salvage and forage, build and grow, then improve the ship and

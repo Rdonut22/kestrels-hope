@@ -178,7 +178,8 @@ escaped alone in the pod (see "Act one opening"). The Kestrel has drifted for 43
 and fuel running low, until it reaches an uncharted green world. In orbit,
 the ship picks up an **unidentified signal** from the surface; scanning it
 overloads the nav array and the Kestrel is pulled down. The signal comes from
-the ruins (likely the Great Ring), which becomes the long-term mystery.
+the surface; its source is still to be designed. The Great Ring is one of
+many structures on the moon that don't have a purpose in the game yet.
 
 
 ---
