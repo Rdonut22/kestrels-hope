@@ -56,19 +56,20 @@ and encoded with ffmpeg.
   out and stopped, world/outdoor_music.gd); the buzz is barely there (-50 dB)
   and the hull settles only every 14-32 s, so inside is mostly quiet apart
   from the sparking wires (every 3-10 s) and the lights' flickers.
-- `wreck/light_flicker.ogg` (to add, a real recording): a failing light
-  flickering, played from the emergency light nearest Gana on each flicker
-  (world/crash_story.gd). Until it's there the lights flicker silently.
-  Candidate: "Lights Flicker on and some electrical Noises" by mmaruska,
-  CC0, https://freesound.org/s/232446 (cut the flicker out, ~1-2 s).
+- `wreck/light_flicker.wav`: a failing light flickering (1.8 s, cut from
+  18 s in, peak -3 dB), played from the emergency light nearest Gana on
+  each flicker (world/crash_story.gd). From "Lights Flicker on and some
+  electrical Noises" by mmaruska, CC0, https://freesound.org/s/232446
+  (Freesound's HQ preview).
 
-## Gana in the cold (to add, real recordings)
+## Gana in the cold
 
-- `cold/shiver_1.ogg` .. `cold/shiver_3.ogg`: Gana shivering out loud, a
-  shaky "brr" or chattering breath, 1-3 s each. Played now and then on a
-  shiver burst when he's standing still in the cold (character/cold/
-  cold_body.gd); any that exist are used, none means he shivers silently.
-  Candidates (CC0, freesound.org): "trembling cold" by stuniverso
-  (https://freesound.org/s/761567), "shiver" by Alivvie
-  (https://freesound.org/s/436785), "Chattering Teeth" by danlucaz
-  (https://freesound.org/s/517676).
+- `cold/shiver_1.wav` .. `cold/shiver_3.wav`: Gana shivering out loud, played
+  now and then on a shiver burst when he's standing still in the cold
+  (character/cold/cold_body.gd). All CC0, from Freesound's HQ previews,
+  trimmed, faded and peak-levelled:
+  - `shiver_1`: "shiver" by Alivvie, https://freesound.org/s/436785
+  - `shiver_2`: "trembling cold" by stuniverso (first 3.3 s),
+    https://freesound.org/s/761567
+  - `shiver_3`: "Chattering Teeth" by danlucaz (teeth chattering; he asks
+    for credit, though CC0 doesn't require it), https://freesound.org/s/517676

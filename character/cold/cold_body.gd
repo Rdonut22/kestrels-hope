@@ -101,7 +101,7 @@ var _voice_pick := -1
 
 ## Gana shivering out loud: real recordings (see audio/README.md); any of
 ## these that exist are used, none means he shivers silently.
-const SHIVER_SOUNDS := ["res://audio/cold/shiver_1.ogg", "res://audio/cold/shiver_2.ogg", "res://audio/cold/shiver_3.ogg"]
+const SHIVER_SOUNDS := ["res://audio/cold/shiver_1.wav", "res://audio/cold/shiver_2.wav", "res://audio/cold/shiver_3.wav"]
 
 
 func _enter_tree() -> void:

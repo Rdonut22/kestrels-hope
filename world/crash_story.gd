@@ -50,7 +50,7 @@ var _flicker_snd: AudioStreamPlayer3D
 
 ## A failing light flickering: a real recording, if it's been added (see
 ## audio/README.md); without it the lights flicker silently.
-const FLICKER_SOUND := "res://audio/wreck/light_flicker.ogg"
+const FLICKER_SOUND := "res://audio/wreck/light_flicker.wav"
 
 
 func _ready() -> void:

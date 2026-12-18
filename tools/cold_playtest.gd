@@ -44,6 +44,8 @@ func _run() -> void:
 	if body == null:
 		quit(1)
 		return
+	_check(body._voice_streams.size() == 3, "his shiver sounds are loaded (%d)" % body._voice_streams.size())
+	_check(ResourceLoader.exists("res://audio/wreck/light_flicker.wav"), "the lights' flicker sound is there")
 	var temp := body.temp
 	temp.chill_seconds = 2.0
 	temp.warm_seconds = 3.0
