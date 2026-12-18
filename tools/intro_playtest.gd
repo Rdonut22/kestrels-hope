@@ -26,7 +26,8 @@ func _run() -> void:
 	var r0 := ship.rotation
 	await create_timer(1.5).timeout
 	_check(ship.rotation.distance_to(r0) > 0.001, "the Kestrel drifts and turns")
-	_check(root.get_node_or_null("OpeningMusic") != null, "the opening music player is on the root (carries into the ship)")
+	var am := AudioHub.get_manager()
+	_check(am.state == AudioHub.State.OPENING, "the opening music state is on (AudioManager carries it into the ship)")
 	root.get_texture().get_image().save_png(OUT + "i1_drift.png")
 	t = 0.0
 	while (current_scene == null or current_scene.scene_file_path != "res://main.tscn") and t < 20.0:

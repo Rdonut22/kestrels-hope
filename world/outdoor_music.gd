@@ -42,6 +42,8 @@ func _process(delta: float) -> void:
 	if outside and not _started:
 		_started = true
 		_music.play()
+		# Out in the open: the crash site's music (AmbientMusic's cues).
+		AudioHub.get_manager().set_state(AudioHub.State.EXPLORE)
 	if not _started:
 		return
 	var target := outside_db if outside else inside_db

@@ -40,6 +40,8 @@ var _notes: CPUParticles3D
 
 
 func _ready() -> void:
+	# The score fades down while you're near it playing (AudioManager).
+	add_to_group("diegetic_music")
 	var s := width / SRC_WIDTH
 	var scene := load(MODEL) as PackedScene
 	if scene:
@@ -183,3 +185,8 @@ class RadioSwitch extends Interactable:
 		if m:
 			t.append(m)
 		return t
+
+
+## For AudioManager: the player the radio's song plays from.
+func music_emitter() -> AudioStreamPlayer3D:
+	return _player

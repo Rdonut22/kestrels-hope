@@ -34,6 +34,8 @@ var _glow: OmniLight3D
 
 func _ready() -> void:
 	needs_power = true
+	# The score fades down while you're near it playing (AudioManager).
+	add_to_group("diegetic_music")
 	_levels.resize(BARS)
 	var viewport := _build_screen()
 	_build_pad(viewport)
@@ -76,7 +78,8 @@ func _analyzer_bus() -> StringName:
 		var idx := AudioServer.bus_count
 		AudioServer.add_bus(idx)
 		AudioServer.set_bus_name(idx, name)
-		AudioServer.set_bus_send(idx, &"Master")
+		# In-world music: on to the Ambience bus (AudioManager's layout).
+		AudioServer.set_bus_send(idx, &"Ambience")
 		AudioServer.add_bus_effect(idx, AudioEffectSpectrumAnalyzer.new())
 	return name
 
@@ -241,3 +244,8 @@ func _process(delta: float) -> void:
 	else:
 		_progress.size.x = 0.0
 	_glow.light_energy = 0.5 + energy * 0.8
+
+
+## For AudioManager: the player in-world music plays from.
+func music_emitter() -> AudioStreamPlayer3D:
+	return _music

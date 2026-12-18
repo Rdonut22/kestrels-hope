@@ -216,8 +216,10 @@ func _run() -> void:
 	stats.last = cam.global_transform
 	stats.t = Time.get_ticks_usec()
 	_check(player.process_mode == Node.PROCESS_MODE_DISABLED, "control off at the window")
-	var melody: AudioStreamPlayer = cine.get("_melody")
-	_check(melody.stream != null and melody.playing, "piano and pads play at the window")
+	var am := AudioHub.get_manager()
+	var melody: AudioStreamPlayer = am.get("_active")
+	_check(melody.stream != null and melody.stream.resource_path == cine.get("MELODY") and melody.playing and melody.bus == &"Music",
+		"piano and pads play at the window (AudioManager, Music bus)")
 	var shot_taken := false
 	var lines_at_window := 0
 	while is_instance_valid(cam) and not gs.has_flag("opening_window_done"):

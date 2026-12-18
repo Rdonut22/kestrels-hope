@@ -9,10 +9,6 @@ extends Node3D
 
 const NEXT_SCENE := "res://main.tscn"
 const LENGTH := 5.0
-## Music slot: soft, melancholic piano (no suitable track in the project
-## yet; the scene plays without it until a file is put here).
-const PIANO := "res://audio/music/opening_piano.ogg"
-const PIANO_DB := -8.0
 
 var _t := 0.0
 var _cam: Camera3D
@@ -20,7 +16,6 @@ var _ship: Node3D
 var _fade: ColorRect
 var _leaving := false
 var _skip_held := 0.0
-var _music: AudioStreamPlayer
 
 
 func _ready() -> void:
@@ -82,21 +77,11 @@ func _build_ui() -> void:
 	create_tween().tween_property(_fade, "color:a", 0.0, 1.5)
 
 
-## The piano lives on the root, so it carries on into the ship.
+## The opening's music: AudioManager's OPENING state (soft, melancholic
+## piano; its track slot is still empty, see audio/MUSIC_MANIFEST.md). It
+## lives in the autoload, so it carries on into the ship.
 func _start_music() -> void:
-	var old := get_tree().root.get_node_or_null("OpeningMusic")
-	if old:
-		old.queue_free()
-	_music = AudioStreamPlayer.new()
-	_music.name = "OpeningMusic"
-	if ResourceLoader.exists(PIANO):
-		_music.stream = load(PIANO)
-		_music.volume_db = PIANO_DB
-	else:
-		push_warning("Opening: no music at %s (slot left empty)" % PIANO)
-	get_tree().root.add_child.call_deferred(_music)
-	if _music.stream:
-		_music.ready.connect(_music.play, CONNECT_ONE_SHOT)
+	AudioHub.get_manager().set_state(AudioHub.State.OPENING, 1.5)
 
 
 func _process(delta: float) -> void:

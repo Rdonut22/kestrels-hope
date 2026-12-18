@@ -4,7 +4,6 @@ extends Node3D
 ## over the forest toward his crashed ship. Title and buttons are drawn at
 ## low resolution and scaled up with nearest filtering for a pixel look.
 
-const MUSIC_PATHS := ["res://audio/menu_theme.ogg", "res://audio/menu_theme.mp3", "res://audio/menu_theme.wav"]
 # Front edge of the lookout deck on top of the ring (ring-local space).
 const RING_TOP_LOCAL := Vector3(0, 46.62, 6.15)
 
@@ -13,7 +12,6 @@ const RING_TOP_LOCAL := Vector3(0, 46.62, 6.15)
 var _cam: Camera3D
 var _cam_base: Transform3D
 var _fade: ColorRect
-var _music: AudioStreamPlayer
 var _t := 0.0
 var _starting := false
 var _buttons: Array[Button] = []
@@ -341,18 +339,9 @@ func _input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 
 
+## The menu's music comes from AudioManager's MENU state (its track slot).
 func _start_music() -> void:
-	for path in MUSIC_PATHS:
-		if ResourceLoader.exists(path):
-			_music = AudioStreamPlayer.new()
-			_music.stream = load(path)
-			if "loop" in _music.stream:
-				_music.stream.loop = true
-			_music.volume_db = -40.0
-			add_child(_music)
-			_music.play()
-			create_tween().tween_property(_music, "volume_db", -6.0, 4.0)
-			return
+	AudioHub.get_manager().set_state(AudioHub.State.MENU, 4.0)
 
 
 func _go(scene: String, load_save := false) -> void:
@@ -361,8 +350,7 @@ func _go(scene: String, load_save := false) -> void:
 	_starting = true
 	var tw := create_tween().set_parallel()
 	tw.tween_property(_fade, "color:a", 1.0, 0.6)
-	if _music:
-		tw.tween_property(_music, "volume_db", -40.0, 0.6)
+	AudioHub.get_manager().set_state(AudioHub.State.SILENCE, 0.6)
 	await tw.finished
 	_show_loading()
 	# Let the black screen and "Loading" draw before the load takes over.

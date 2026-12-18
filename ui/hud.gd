@@ -24,6 +24,8 @@ func _enter_tree() -> void:
 
 
 func _ready() -> void:
+	# The music dips and muffles under dialogue, terminals and the like.
+	add_to_group("music_duckers")
 	screen.hide()
 	set_prompt("")
 	set_held("")
@@ -87,6 +89,11 @@ func _input(event: InputEvent) -> void:
 
 
 ## True while a menu, a book or the sleep fade is up, so the player can't move.
+## For AudioManager: duck the music while the player is busy in a screen.
+func wants_music_ducked() -> bool:
+	return is_busy()
+
+
 func is_busy() -> bool:
 	for o in _overlays:
 		if is_instance_valid(o) and (o.visible or (o.has_method("is_raising") and o.is_raising())):

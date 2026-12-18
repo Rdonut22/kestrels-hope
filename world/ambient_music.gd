@@ -10,6 +10,10 @@ extends Node
 ## swell. Each cue starts somewhere new in its area's section, so it never
 ## plays the same way twice. Crossing the crash site's perimeter during a cue
 ## crossfades to the other section; inside the wreck it plays faintly.
+##
+## This is how AudioManager's EXPLORE state sounds: it plays only while that
+## is the state (world/outdoor_music.gd sets it on the first step outside),
+## on the Music bus, and keeps playing (ducked) behind the pause menu.
 
 const ENABLED := true
 
@@ -82,7 +86,8 @@ func _where(site: Node) -> String:
 func _process(delta: float) -> void:
 	_clock += delta
 	var site := _site()
-	if not ENABLED or site == null or not site.get_node("OutdoorMusic").get("_started"):
+	if not ENABLED or site == null or not site.get_node("OutdoorMusic").get("_started") \
+			or AudioHub.get_manager().state != AudioHub.State.EXPLORE:
 		if _cue:
 			_fade_out()
 		_quiet_until = 0.0
@@ -133,6 +138,9 @@ func _start(area: String, swell: bool) -> void:
 	var p := AudioStreamPlayer.new()
 	p.stream = stream
 	p.volume_db = -60.0
+	p.bus = AudioHub.BUS_MUSIC
+	# Behind the pause menu it plays on, ducked (AudioManager).
+	p.process_mode = Node.PROCESS_MODE_ALWAYS
 	add_child(p)
 	var length := stream.get_length()
 	var room := maxf(length - secs - FADE_OUT - 2.0, 0.0)

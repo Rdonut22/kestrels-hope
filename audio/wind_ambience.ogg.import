@@ -12,7 +12,7 @@ dest_files=["res://.godot/imported/wind_ambience.ogg-9f4bddd6b447e56136fcd3576b9
 
 [params]
 
-loop=false
+loop=true
 loop_offset=0
 bpm=0
 beat_count=0

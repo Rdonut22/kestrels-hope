@@ -21,8 +21,8 @@ extends Node
 ## when a save from after the wake-up is loaded).
 ## Positions are in the ship's frame (forward -Z, floor y 0).
 
-## Music slots (no suitable tracks in the project yet: the scene plays
-## without them). The piano starts in intro.gd (root "OpeningMusic").
+## The music goes through AudioManager: the piano is its OPENING state
+## (started in intro.gd); at the window the melody crossfades in over it.
 const MELODY := "res://audio/music/opening_melody.ogg"   # piano and pads at the window
 const MUSIC_DB := -6.0
 
@@ -63,7 +63,6 @@ var _ui: CanvasLayer
 var _bars: Array[ColorRect] = []
 var _fade: ColorRect
 var _box: DialogueBox
-var _melody: AudioStreamPlayer
 var _tone: AudioStreamPlayer
 var _hook: Node3D
 var _meki: Node3D
@@ -137,11 +136,6 @@ func _build_ui() -> void:
 
 
 func _build_audio() -> void:
-	_melody = AudioStreamPlayer.new()
-	_melody.bus = "Master"
-	add_child(_melody)
-	if ResourceLoader.exists(MELODY):
-		_melody.stream = load(MELODY)
 	_tone = AudioStreamPlayer.new()
 	_tone.stream = load("res://audio/sfx/beep.ogg")
 	add_child(_tone)
@@ -251,17 +245,13 @@ func _window() -> void:
 	(_player.get("mesh") as Node3D).visible = false
 	var move := create_tween().set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 	move.tween_method(func(k: float) -> void: _place_cam(from.lerp(WINDOW_EYE, k), from_look.lerp(WINDOW_LOOK, k)), 0.0, 1.0, 3.5)
-	_music_down(-14.0)
-	if _melody.stream:
-		_melody.volume_db = -30.0
-		_melody.play()
-		create_tween().tween_property(_melody, "volume_db", MUSIC_DB, 3.0)
+	if ResourceLoader.exists(MELODY):
+		AudioHub.get_manager().play_music(MELODY, MUSIC_DB, 3.0, 0.0, false)
 	await move.finished
 	await _wait(9.0)
 	# The music fades into the hum of the ship.
-	for p in [_melody, _opening_music()]:
-		if p and p.playing:
-			create_tween().tween_property(p, "volume_db", -50.0, 4.0)
+	AudioHub.get_manager().stop_music(4.0)
+	AudioHub.get_manager().set_state(AudioHub.State.SILENCE, 4.0)
 	await _wait(1.0)
 	await _to(_fade, "color:a", 1.0, 0.8)
 	(_player.get("mesh") as Node3D).visible = true
@@ -272,9 +262,6 @@ func _window() -> void:
 	Game.state().set_flag("opening_window_done")
 	remove_from_group("cinematic")
 	await _to(_fade, "color:a", 0.0, 0.8)
-	var m := _opening_music()
-	if m:
-		m.queue_free()
 
 
 ## The beacon gate and the cockpit beat, while Gana walks about.
@@ -348,16 +335,6 @@ func _beep() -> void:
 	_tone.volume_db = -16.0
 	_tone.pitch_scale = 0.85
 	_tone.play()
-
-
-func _opening_music() -> AudioStreamPlayer:
-	return get_tree().root.get_node_or_null("OpeningMusic") as AudioStreamPlayer
-
-
-func _music_down(db: float) -> void:
-	var m := _opening_music()
-	if m and m.playing:
-		create_tween().tween_property(m, "volume_db", db, 2.0)
 
 
 func _place_cam(eye: Vector3, look: Vector3) -> void:
