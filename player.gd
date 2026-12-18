@@ -19,6 +19,9 @@ var held_book := "":
 var current_target: Interactable
 var _target_usable := false
 var _steps: AudioStreamPlayer
+## Steps on the ship's deck: the user's cement footsteps recording
+## ("FootstepsCement_BW"), cut into single steps (audio/steps/ship_*.wav).
+var _ship_steps: AudioStreamPlayer
 ## Wading the creek: a splash on each step, and a soft swish while moving
 ## (audio/steps/wade_*.ogg); how deep the water is round his feet.
 var _wade_steps: AudioStreamPlayer
@@ -475,6 +478,14 @@ func _setup_footsteps() -> void:
 	_steps = AudioStreamPlayer.new()
 	_steps.stream = random
 	add_child(_steps)
+	var deck := AudioStreamRandomizer.new()
+	deck.random_pitch = 1.08
+	deck.random_volume_offset_db = 2.0
+	for i in 8:
+		deck.add_stream(i, load("res://audio/steps/ship_%d.wav" % (i + 1)))
+	_ship_steps = AudioStreamPlayer.new()
+	_ship_steps.stream = deck
+	add_child(_ship_steps)
 	var splash := AudioStreamRandomizer.new()
 	splash.random_pitch = 1.1
 	splash.random_volume_offset_db = 2.0
@@ -543,6 +554,20 @@ func _on_footstep() -> void:
 		var running := Vector2(velocity.x, velocity.z).length() > SPEED * 0.55
 		_steps.volume_db = -6.0 if running else -11.0
 		_steps.play()
+	elif _floor is Node and _on_ship_floor():
+		var running := Vector2(velocity.x, velocity.z).length() > SPEED * 0.55
+		_ship_steps.volume_db = -8.0 if running else -13.0
+		_ship_steps.play()
+
+
+## Standing on the ship's deck: aboard in space (no OutdoorMusic: every floor
+## is the ship's), or inside the wreck's hull at the crash site.
+func _on_ship_floor() -> bool:
+	var site := get_tree().current_scene
+	var music := site.get_node_or_null("OutdoorMusic") if site else null
+	if music == null or not music.has_method("is_outside"):
+		return true
+	return not music.call("is_outside")
 
 # ---------- sitting ----------
 

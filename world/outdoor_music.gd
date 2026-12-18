@@ -6,7 +6,9 @@ extends Node
 
 @export var stream: AudioStream = preload("res://audio/wind_ambience.ogg")
 @export var outside_db := -4.0
-@export var inside_db := -20.0  # still faintly audible through the breach
+## Inside the wreck the wind is only a faint draught through the breach;
+## the ship's own sounds (ship/wreck_ambience.gd) carry the interior.
+@export var inside_db := -36.0
 @export var fade_speed := 12.0  # dB per second
 
 var _player: Node3D
@@ -30,6 +32,12 @@ func _ready() -> void:
 	creaks.player = _player
 	creaks.is_outside = is_outside
 	add_child(creaks)
+	# Inside the wreck: emergency-light buzz and the hull settling.
+	var wreck: Node = preload("res://ship/wreck_ambience.gd").new()
+	wreck.name = "WreckAmbience"
+	wreck.player = _player
+	wreck.is_outside = is_outside
+	add_child(wreck)
 
 
 func is_outside() -> bool:

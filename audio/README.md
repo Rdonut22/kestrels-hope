@@ -39,3 +39,18 @@ Drop sound files here.
 `sfx/` — thunk (wrong part), click (part seated), spark, weld, boot (Meki
 waking), power_on (relay clunk + hum), beep (Meki). Generated with numpy
 and encoded with ffmpeg.
+
+## Inside the wreck (crash site)
+
+- `steps/ship_1-8.wav`: single steps cut from the user's "FootstepsCement_BW"
+  recording, peak-normalised. Played on the ship's deck (aboard in space, and
+  inside the wreck) by player.gd.
+- `wreck/emergency_buzz.wav`: 6 s seamless loop, the backup cell's emergency
+  lights buzzing (synthesised mains hum + ballast whine). Plays faintly inside
+  the wreck until the power is rerouted; then the ship's hum takes over
+  (ship/wreck_ambience.gd).
+- `wreck/hull_tick_1-2.wav`, `wreck/hull_groan_1-2.wav`: the bent hull
+  ticking and groaning as it settles (synthesised); played now and then at
+  random spots near Gana while he's inside (ship/wreck_ambience.gd).
+- The outdoor wind (`wind_ambience.ogg`) is now -36 dB inside the wreck,
+  down from -20 (world/outdoor_music.gd).

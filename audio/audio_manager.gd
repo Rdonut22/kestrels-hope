@@ -82,6 +82,7 @@ const ROUTES := [
 	["res://world/tree_creaks.gd", BUS_AMBIENCE],
 	["res://world/cliffs/waterfall.gd", BUS_AMBIENCE],
 	["res://ship/ship_hum.gd", BUS_AMBIENCE],
+	["res://ship/wreck_ambience.gd", BUS_AMBIENCE],
 	["res://ship/galley_radio.gd", BUS_AMBIENCE],
 	["res://interactables/holo_media_player.gd", BUS_AMBIENCE],
 ]
