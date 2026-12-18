@@ -21,11 +21,12 @@ const TICKS := ["res://audio/wreck/hull_tick_1.wav", "res://audio/wreck/hull_tic
 const GROANS := ["res://audio/wreck/hull_groan_1.wav", "res://audio/wreck/hull_groan_2.wav"]
 const DEBRIS := "res://audio/sfx/thunk.ogg"
 
-@export var buzz_db := -30.0
+## Kept barely there: the wreck should sound almost silent.
+@export var buzz_db := -50.0
 @export var hum_db := -20.0
 @export var fade_speed := 12.0  # dB per second
 ## Seconds between settling sounds (picked at random in this range).
-@export var settle_gap := Vector2(5.0, 14.0)
+@export var settle_gap := Vector2(14.0, 32.0)
 
 const SILENT := -60.0
 

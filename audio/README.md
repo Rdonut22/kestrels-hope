@@ -52,5 +52,23 @@ and encoded with ffmpeg.
 - `wreck/hull_tick_1-2.wav`, `wreck/hull_groan_1-2.wav`: the bent hull
   ticking and groaning as it settles (synthesised); played now and then at
   random spots near Gana while he's inside (ship/wreck_ambience.gd).
-- The outdoor wind (`wind_ambience.ogg`) is now -36 dB inside the wreck,
-  down from -20 (world/outdoor_music.gd).
+- The outdoor wind (`wind_ambience.ogg`) is silent inside the wreck (faded
+  out and stopped, world/outdoor_music.gd); the buzz is barely there (-50 dB)
+  and the hull settles only every 14-32 s, so inside is mostly quiet apart
+  from the sparking wires (every 3-10 s) and the lights' flickers.
+- `wreck/light_flicker.ogg` (to add, a real recording): a failing light
+  flickering, played from the emergency light nearest Gana on each flicker
+  (world/crash_story.gd). Until it's there the lights flicker silently.
+  Candidate: "Lights Flicker on and some electrical Noises" by mmaruska,
+  CC0, https://freesound.org/s/232446 (cut the flicker out, ~1-2 s).
+
+## Gana in the cold (to add, real recordings)
+
+- `cold/shiver_1.ogg` .. `cold/shiver_3.ogg`: Gana shivering out loud, a
+  shaky "brr" or chattering breath, 1-3 s each. Played now and then on a
+  shiver burst when he's standing still in the cold (character/cold/
+  cold_body.gd); any that exist are used, none means he shivers silently.
+  Candidates (CC0, freesound.org): "trembling cold" by stuniverso
+  (https://freesound.org/s/761567), "shiver" by Alivvie
+  (https://freesound.org/s/436785), "Chattering Teeth" by danlucaz
+  (https://freesound.org/s/517676).

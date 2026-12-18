@@ -88,7 +88,9 @@ func _run() -> void:
 	lp = ship.to_local(player.global_position)
 	_check(lp.x < 6.0, "walk back in through the breach (local x %.1f)" % lp.x)
 	await _wait(150)
-	_check(music._music.playing and music._music.volume_db < -15.0, "wind fades down back inside (%.1f dB)" % music._music.volume_db)
+	_check(music._music.volume_db < -15.0, "wind fades down back inside (%.1f dB)" % music._music.volume_db)
+	await _wait(240)
+	_check(not music._music.playing, "and inside it goes silent (%.1f dB)" % music._music.volume_db)
 
 	# The computer is in the passage to the cockpit (ship/kestrel_exterior.gd).
 	await _place(Vector3(4.3, 1.1, -8.4), -PI / 2)

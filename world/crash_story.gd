@@ -43,6 +43,14 @@ var _damage: Node3D
 var _shelf_pivot: Node3D
 var _shelf_use: Node
 var _right_hook: Node3D
+## The emergency lights' flickers: seconds to the next, and the one going on.
+var _flicker_wait := 3.0
+var _flicker_left := 0.0
+var _flicker_snd: AudioStreamPlayer3D
+
+## A failing light flickering: a real recording, if it's been added (see
+## audio/README.md); without it the lights flicker silently.
+const FLICKER_SOUND := "res://audio/wreck/light_flicker.ogg"
 
 
 func _ready() -> void:
@@ -145,18 +153,50 @@ func _backup_lighting(on: bool) -> void:
 	_red.clear()
 
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
 	if _emergency.is_empty() and _red.is_empty():
 		return
-	# A slow pulse, with the odd stutter.
+	# A slow pulse, and now and then a flicker at irregular times, with its
+	# sound from the light nearest Gana.
 	var t := Time.get_ticks_msec() * 0.001
 	var k := 0.75 + 0.25 * sin(t * 1.6)
-	if fmod(t, 7.3) < 0.12:
-		k *= 0.3
+	_flicker_wait -= delta
+	if _flicker_wait <= 0.0:
+		_flicker_wait = randf_range(5.0, 16.0)
+		_flicker_left = randf_range(0.25, 0.9)
+		_flicker_sound()
+	if _flicker_left > 0.0:
+		_flicker_left -= delta
+		# Chopping on and off, fast and uneven.
+		k *= 0.15 if fmod(t * 23.0, 1.0) < 0.45 else 0.8
 	for l in _emergency:
 		l.light_energy = 1.1 * k
 	for r in _red:
 		r.light_energy = 0.8 * k
+
+
+func _flicker_sound() -> void:
+	if not ResourceLoader.exists(FLICKER_SOUND):
+		return
+	var player := get_tree().current_scene.get_node_or_null("Player") as Node3D
+	if player == null:
+		return
+	var nearest: Node3D = null
+	for l in _emergency + _red:
+		if nearest == null or l.global_position.distance_to(player.global_position) < nearest.global_position.distance_to(player.global_position):
+			nearest = l
+	if nearest == null:
+		return
+	if _flicker_snd == null:
+		_flicker_snd = AudioStreamPlayer3D.new()
+		_flicker_snd.stream = load(FLICKER_SOUND)
+		_flicker_snd.unit_size = 3.0
+		_flicker_snd.volume_db = -14.0
+		_flicker_snd.bus = AudioHub.BUS_AMBIENCE
+		_ship.add_child(_flicker_snd)
+	_flicker_snd.global_position = nearest.global_position
+	_flicker_snd.pitch_scale = randf_range(0.92, 1.08)
+	_flicker_snd.play()
 
 
 # ---------- wires and leaks ----------
@@ -250,7 +290,7 @@ func _add_sparks(at: Vector3) -> void:
 
 func _spark_loop(sparks: CPUParticles3D, flash: OmniLight3D, snd: AudioStreamPlayer3D) -> void:
 	while is_instance_valid(sparks):
-		await get_tree().create_timer(randf_range(1.5, 4.5)).timeout
+		await get_tree().create_timer(randf_range(3.0, 10.0)).timeout
 		if not is_instance_valid(sparks):
 			return
 		sparks.restart()

@@ -43,6 +43,12 @@ extends Node3D
 @export var shiver_frequency := 1.0
 ## How cold (0..1) before he shivers at all.
 @export_range(0.0, 1.0) var shiver_from := 0.38
+## Now and then a shiver comes with a sound from him (a shaky "brr", teeth
+## chattering): only standing still, at most this often (seconds), and only
+## on this share of bursts. The recordings: SHIVER_SOUNDS, if added.
+@export var shiver_sound_gap := 14.0
+@export_range(0.0, 1.0) var shiver_sound_chance := 0.45
+@export var shiver_sound_db := -8.0
 @export_group("Idle behaviour")
 ## Seconds between things he does to keep warm, at the coldest (longer
 ## when less cold).
@@ -88,6 +94,14 @@ var _daze := 0.0
 var _daze_secs := 1.0
 var _flinch := 0.0
 var _heard: Array[Node] = []
+var _voice: AudioStreamPlayer3D
+var _voice_streams: Array[AudioStream] = []
+var _voice_last := -100.0
+var _voice_pick := -1
+
+## Gana shivering out loud: real recordings (see audio/README.md); any of
+## these that exist are used, none means he shivers silently.
+const SHIVER_SOUNDS := ["res://audio/cold/shiver_1.ogg", "res://audio/cold/shiver_2.ogg", "res://audio/cold/shiver_3.ogg"]
 
 
 func _enter_tree() -> void:
@@ -104,6 +118,15 @@ func _ready() -> void:
 	vapor = BreathVapor.new()
 	vapor.name = "BreathVapor"
 	add_child(vapor)
+	for path in SHIVER_SOUNDS:
+		if ResourceLoader.exists(path):
+			_voice_streams.append(load(path))
+	_voice = AudioStreamPlayer3D.new()
+	_voice.name = "ShiverVoice"
+	_voice.unit_size = 3.0
+	_voice.bus = AudioHub.BUS_SFX
+	_voice.position = Vector3(0, 1.5, 0)
+	add_child(_voice)
 	_period = breath_period
 	_next_heavy = _rng.randi_range(heavy_every.x, heavy_every.y)
 	_wait = _rng.randf_range(idle_interval.x, idle_interval.y)
@@ -226,9 +249,30 @@ func _shake(delta: float, cold: float) -> void:
 			if _calm <= 0.0:
 				_burst = _rng.randf_range(0.5, 2.0) * lerpf(0.7, 1.4, k)
 				_calm = _rng.randf_range(1.5, 6.0) * lerpf(1.7, 0.6, k)
+				_shiver_voice()
 	# Less while he's busy moving; bursts come on and die away quickly.
 	aim *= lerpf(1.0, 0.45, _move)
 	_shiver = move_toward(_shiver, aim, delta * 5.0)
+
+
+## A shiver out loud, now and then: standing still, not busy, not in the
+## middle of blowing into his hands, never too often or the same take twice.
+func _shiver_voice() -> void:
+	if _voice_streams.is_empty() or _move > 0.1 or _busy() or _gesture == "blow_hands":
+		return
+	if _time - _voice_last < shiver_sound_gap or _rng.randf() > shiver_sound_chance:
+		return
+	var i := _rng.randi_range(0, _voice_streams.size() - 1)
+	if i == _voice_pick and _voice_streams.size() > 1:
+		i = (i + 1) % _voice_streams.size()
+	_voice_pick = i
+	_voice_last = _time
+	_voice.stream = _voice_streams[i]
+	_voice.volume_db = shiver_sound_db + _rng.randf_range(-2.0, 1.0)
+	_voice.pitch_scale = _rng.randf_range(0.96, 1.04)
+	_voice.play()
+	# The breath goes with it: a shaky one out.
+	_burst = maxf(_burst, 1.2)
 
 
 # --------------------------------------------------------------- idle

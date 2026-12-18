@@ -6,9 +6,10 @@ extends Node
 
 @export var stream: AudioStream = preload("res://audio/wind_ambience.ogg")
 @export var outside_db := -4.0
-## Inside the wreck the wind is only a faint draught through the breach;
-## the ship's own sounds (ship/wreck_ambience.gd) carry the interior.
-@export var inside_db := -36.0
+## Inside the wreck the wind is gone: the hull is quiet, and the ship's own
+## sounds (ship/wreck_ambience.gd, the sparking wires and flickering lights
+## in world/crash_story.gd) carry the interior.
+@export var inside_db := -60.0
 @export var fade_speed := 12.0  # dB per second
 
 var _player: Node3D
@@ -56,3 +57,8 @@ func _process(delta: float) -> void:
 		return
 	var target := outside_db if outside else inside_db
 	_music.volume_db = move_toward(_music.volume_db, target, fade_speed * delta)
+	# Faded right out inside: stopped, not just quiet.
+	if _music.volume_db <= -59.0 and _music.playing:
+		_music.stop()
+	elif _music.volume_db > -59.0 and not _music.playing:
+		_music.play()
