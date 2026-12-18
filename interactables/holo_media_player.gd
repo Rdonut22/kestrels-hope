@@ -5,8 +5,8 @@ extends Interactable
 ## visualizer; E cycles Sad Jazz -> Vaporwave -> off.
 
 const TRACKS := [
-	{"genre": "SAD JAZZ", "title": "Misty", "path": "res://audio/music/misty.mp3"},
-	{"genre": "VAPORWAVE", "title": "Sun", "path": "res://audio/music/sun.mp3"},
+	{"genre": "SAD JAZZ", "title": "Misty", "path": "res://audio/music/misty.ogg"},
+	{"genre": "VAPORWAVE", "title": "Sun", "path": "res://audio/music/sun.ogg"},
 ]
 const VIDEO := "res://ship/media/holo_idol.ogv"
 const SCREEN := Vector2i(900, 560)

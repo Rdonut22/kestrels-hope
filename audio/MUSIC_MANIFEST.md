@@ -35,19 +35,21 @@ greenhouse loops, and only while Gana is inside it.
 | ID | File | Length | Where | Loop | Licensing |
 |---|---|---|---|---|---|
 | radio_song | `audio/galley/radio_song.ogg` | 3:51 | the galley radio (GalleyRadio), through its radio chain | yes | the user's |
-| misty | `audio/music/misty.mp3` | 3:26 | holo media player, "SAD JAZZ" | no | unknown |
-| sun | `audio/music/sun.mp3` | 5:22 | holo media player, "VAPORWAVE" | no | unknown |
+| misty | `audio/music/misty.ogg` | 3:26 | holo media player, "SAD JAZZ" | no | unknown |
+| sun | `audio/music/sun.ogg` | 5:22 | holo media player, "VAPORWAVE" | no | unknown |
 
 ## Not played
 
 | File | Length | Note |
 |---|---|---|
-| `audio/music/acoustic_chill.mp3` | 62:00 | a long mix, not used by the game (a source?); unknown licensing |
+| `audio/music/acoustic_chill.ogg` | 62:00 | a long mix, not used by the game (a source?); unknown licensing |
 
 ## Open items
 
-- **mp3 to ogg.** `misty`, `sun` and `acoustic_chill` are still `.mp3`. Converting them
-  needs an encoder (ffmpeg), which this Mac doesn't have.
+- **The original mp3s are still here.** `misty`, `sun` and `acoustic_chill` were converted
+  to `.ogg` (oggenc; `misty` and `sun` at about 192 kbps like their sources,
+  `acoustic_chill` at about 64 kbps like its source). The game uses only the `.ogg`
+  files. The `.mp3` originals are kept and nothing uses them.
 - **Missing tracks.** The menu theme, opening piano, `SAFE_HUB` and `TENSION` have no
   tracks yet. Put a file at the path in `AudioHub.TRACKS` and its state plays it.
 - **Unknown details.** BPM and licensing for the unknown tracks.
