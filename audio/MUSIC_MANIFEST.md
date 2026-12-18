@@ -38,6 +38,16 @@ greenhouse loops, and only while Gana is inside it.
 | misty | `audio/music/misty.ogg` | 3:26 | holo media player, "SAD JAZZ" | no | unknown |
 | sun | `audio/music/sun.ogg` | 5:22 | holo media player, "VAPORWAVE" | no | unknown |
 
+## Weather (`Ambience` bus)
+
+| ID | File | Length | Where | Loop | Licensing |
+|---|---|---|---|---|---|
+| storm_rain | `audio/storm/storm_rain.ogg` | 2:03 | the storm after the crash (world/storm/storm.gd), outside | yes (crossfaded seam) | the user's recording, "ThunderstormRain_BW.59774.wav" (metadata: SFXB, 2014); confirm its licence before release |
+| storm_rain_inside | `audio/storm/storm_rain_inside.ogg` | 2:03 | the same storm, muffled, heard inside the ship | yes | same (made from it: low-pass, a little bass) |
+
+The lightning is timed to the thunder in this recording (`Storm.THUNDER`, seconds
+into the loop). Replacing the file means finding its thunderclaps again.
+
 ## Not played
 
 | File | Length | Note |

@@ -11,7 +11,8 @@ extends Node
 ##                      ship falls out of the sky trailing smoke, and hits.
 ##   "wake_after_crash" black and ringing ears; Gana comes to from a
 ##                      concussion in the pilot seat at dusk, Meki dark on
-##                      the floor beside him; then he gets up.
+##                      the floor beside him; then he gets up. A storm is
+##                      raging (world/storm/storm.gd) until sunrise.
 ## Starting the crash site any other way (e.g. a save) skips both.
 
 const FLAG := "wake_after_crash"
@@ -42,9 +43,15 @@ func _ready() -> void:
 	_story.name = "CrashStory"
 	_story.set_script(load("res://world/crash_story.gd"))
 	add_child(_story)
+	# The storm Gana wakes up to (world/storm/storm.gd): it rains from the
+	# wake-up until the sun comes up, and only acts once flag "storm" is set.
+	var storm := Storm.new()
+	storm.name = "Storm"
+	add_child(storm)
 	var gs := Game.state()
 	if not gs.has_flag(FLAG):
 		return
+	gs.set_flag(Storm.STORM_FLAG)
 	gs.flags.erase(FLAG)
 	var cine: bool = gs.has_flag(CINEMATIC)
 	gs.flags.erase(CINEMATIC)
