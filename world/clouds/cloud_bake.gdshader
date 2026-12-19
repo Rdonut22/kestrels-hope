@@ -73,6 +73,10 @@ uniform float silver_lining = 0.5;
 uniform float brightness = 1.0;
 uniform float aerial_km = 90.0;
 uniform float aerial_strength = 0.75;
+// Clear sky between the cloud base and the horizon (radians of elevation):
+// the clouds fade out over horizon_fade above it.
+uniform float horizon_gap = 0.035;
+uniform float horizon_fade = 0.045;
 
 // Quality.
 uniform int debug_view = 0;
@@ -408,8 +412,9 @@ void fragment() {
 		haze *= 1.0 - smoothstep(0.0, 0.5, el) * 0.6;
 		col = mix(col, hor * a, haze);
 	}
-	// Fade the very bottom rows into the horizon.
-	float hf = smoothstep(EL_MIN, 0.01, el);
+	// The cloud base fades out a little above the horizon, leaving a band
+	// of clear sky over the sea and the hills.
+	float hf = smoothstep(horizon_gap, horizon_gap + horizon_fade, el);
 	COLOR = vec4(col * 0.5 * hf, a * hf);
 	}
 	}

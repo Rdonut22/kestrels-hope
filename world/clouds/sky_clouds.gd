@@ -87,6 +87,10 @@ enum Quality { LOW, MEDIUM, HIGH, ULTRA }
 ## Distance over which far clouds fade into the horizon haze.
 @export_range(10.0, 400.0, 1.0, "suffix:km") var aerial_distance := 90.0
 @export_range(0.0, 1.0) var aerial_strength := 0.75
+## Clear sky between the clouds and the horizon (degrees above it), and how
+## far up the cloud base takes to fade in.
+@export_range(0.0, 10.0, 0.1, "suffix:deg") var horizon_gap := 2.0
+@export_range(0.1, 10.0, 0.1, "suffix:deg") var horizon_fade := 2.6
 
 @export_group("Wind")
 ## Direction the clouds drift towards (x = east, y = south).
@@ -461,6 +465,8 @@ func _push_to(m: ShaderMaterial) -> void:
 	m.set_shader_parameter("silver_lining", silver_lining)
 	m.set_shader_parameter("aerial_km", aerial_distance)
 	m.set_shader_parameter("aerial_strength", aerial_strength)
+	m.set_shader_parameter("horizon_gap", deg_to_rad(horizon_gap))
+	m.set_shader_parameter("horizon_fade", deg_to_rad(horizon_fade))
 	m.set_shader_parameter("max_steps", q[1])
 	m.set_shader_parameter("light_steps", q[2])
 	m.set_shader_parameter("fine_step_km", q[3])
