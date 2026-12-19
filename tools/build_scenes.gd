@@ -650,9 +650,9 @@ func _build_ship() -> void:
 	# The workbench (and the tool wall it had) is the user's repair bench
 	# model, with its own pegboard of tools: see _repair_bench().
 	_repair_bench()
-	_box(eng, "PowerPanel", Vector3(-5.6, 0.8, -1.3), Vector3(-4.3, 2.0, -1.2), "trim")
 	_box(eng, "Shelves", Vector3(-6.3, 0, 2.9), Vector3(-5.0, 2.0, 3.4), "trim")
-	# (No screen on the power panel: the user had it taken off.)
+	# (No power panel screen on the forward wall, nor its box: the user had
+	# them taken off.)
 	# The parts barrel stands at the bench's right-hand end (seen from its
 	# front), between it and the forward wall.
 	_parts_barrel(Vector3(-5.75, 0, -0.86))
@@ -2875,15 +2875,11 @@ func _ship_hoses() -> void:
 	_hose_straps(cn, "Right", right, 4, 0.048)
 
 	# Engineering: a droopy bundle from the back corner plugs into the
-	# reactor cap, and two fat feeds snake across the floor to the power panel.
+	# reactor cap. (The two floor feeds to the old wall screen went with it.)
 	var eng := []
 	for p in [Vector3(-6.28, 2.9, 2.6), Vector3(-5.3, 2.93, 2.0), Vector3(-4.6, 2.93, 0.4), Vector3(-4.75, 2.9, -1.28)]:
 		eng.append(_anchor(p, Vector3.DOWN, 1.0))
 	var eng_runs := _hose_bundle(eng, 5, 37, 0.03, 0.065, 0.12)
-	eng_runs.append(_hose_run([Vector3(-3.5, 0.15, -0.35), Vector3(-3.95, 0.065, 0.05), Vector3(-4.6, 0.065, 0.12),
-		Vector3(-5.08, 0.065, -0.45), Vector3(-5.14, 0.3, -1.0), Vector3(-5.12, 0.82, -1.24)], 0.065, c1))
-	eng_runs.append(_hose_run([Vector3(-3.55, 0.12, -0.55), Vector3(-4.0, 0.05, -0.3), Vector3(-4.68, 0.05, -0.32),
-		Vector3(-4.84, 0.07, -0.75), Vector3(-4.8, 0.4, -1.1), Vector3(-4.78, 0.84, -1.24)], 0.05, c2))
 	_hoses(root, "EngineeringHoses", eng_runs)
 
 	# Cockpit: a bundle along the leaning right wall, one hose dropping into
