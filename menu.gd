@@ -13,6 +13,10 @@ extends Node3D
 # Front edge of the lookout deck on top of the ring (ring-local space).
 const RING_TOP_LOCAL := Vector3(0, 46.62, 6.15)
 const WORLD := "res://crash_site.tscn"
+## The title screen is the user's painting with its terminal's buttons live
+## (ui/title_menu/title_art_menu.gd). false: the 3D view from the ring with
+## the HUD panel (ui/title_menu/title_menu.gd), as before.
+const PAINTED := true
 ## Seconds for the title to come up, and for the world to fade in behind it.
 const TITLE_IN := 0.3
 const WORLD_IN := 1.4
@@ -31,16 +35,18 @@ var _starting := false
 var _load_path := ""
 var _saves: SaveScreen
 var _menu: TitleMenu
+var _art_menu: TitleArtMenu
 
 
 func _ready() -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	_build_ui()
 	_start_music()
-	# The backdrop, in the background.
-	_world_loading = ResourceLoader.load_threaded_request(WORLD, "", true) == OK
-	if not _world_loading:
-		_add_world(load(WORLD))
+	# The 3D backdrop, in the background (the painted title needs none).
+	if not PAINTED:
+		_world_loading = ResourceLoader.load_threaded_request(WORLD, "", true) == OK
+		if not _world_loading:
+			_add_world(load(WORLD))
 	# Load where the buttons lead in the background while the title shows:
 	# the saved game's scene, or the ship for a new game.
 	var saved: String = Game.state().saved_scene() if Game.state().has_save() else ""
@@ -309,15 +315,7 @@ func _process(delta: float) -> void:
 func _build_ui() -> void:
 	var layer := CanvasLayer.new()
 	add_child(layer)
-	# Behind the title until the world's in (dusk dark, not grey).
-	_backdrop = ColorRect.new()
-	_backdrop.color = Color(0.025, 0.02, 0.035)
-	_backdrop.set_anchors_preset(Control.PRESET_FULL_RECT)
-	_backdrop.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	layer.add_child(_backdrop)
-	# The menu panel (ui/title_menu/title_menu.gd).
-	_menu = TitleMenu.new()
-	_menu.items = [
+	var items := [
 		["continue", "Continue", "play", Game.state().has_save()],
 		["new", "New Game", "plus", true],
 		["load", "Load Game", "folder", not Game.state().list_saves().is_empty()],
@@ -325,12 +323,14 @@ func _build_ui() -> void:
 		["settings", "Settings", "gear", false],
 		["quit", "Quit", "power", true],
 	]
-	_menu.chosen.connect(_on_chosen)
-	layer.add_child(_menu)
-	# The crash-site preview (a look around that doesn't touch the save):
-	# a small link at the foot of the panel rather than a main button.
-	_menu.add_link("PREVIEW CRASH SITE", _on_crash_site)
-
+	if PAINTED:
+		_art_menu = TitleArtMenu.new()
+		_art_menu.items = items
+		_art_menu.chosen.connect(_on_chosen)
+		layer.add_child(_art_menu)
+		_art_menu.add_link("PREVIEW CRASH SITE", _on_crash_site)
+	else:
+		_build_panel(layer, items)
 	_fade = ColorRect.new()
 	_fade.color = Color.BLACK
 	_fade.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -339,9 +339,23 @@ func _build_ui() -> void:
 	create_tween().tween_property(_fade, "color:a", 0.0, TITLE_IN)
 
 
-## A controller: the buttons take focus (lit like the mouse's hover) so the
-## d-pad or left stick moves between them and the south button chooses
-## (ui/gamepad.gd). With the mouse they stay unfocusable, as before.
+func _build_panel(layer: CanvasLayer, items: Array) -> void:
+	# Behind the title until the world's in (dusk dark, not grey).
+	_backdrop = ColorRect.new()
+	_backdrop.color = Color(0.025, 0.02, 0.035)
+	_backdrop.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_backdrop.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	layer.add_child(_backdrop)
+	# The menu panel (ui/title_menu/title_menu.gd).
+	_menu = TitleMenu.new()
+	_menu.items = items
+	_menu.chosen.connect(_on_chosen)
+	layer.add_child(_menu)
+	# The crash-site preview (a look around that doesn't touch the save):
+	# a small link at the foot of the panel rather than a main button.
+	_menu.add_link("PREVIEW CRASH SITE", _on_crash_site)
+
+
 ## The menu's music comes from AudioManager's MENU state (its track slot).
 func _start_music() -> void:
 	AudioHub.get_manager().set_state(AudioHub.State.MENU, 4.0)
@@ -404,6 +418,20 @@ func _on_continue() -> void:
 ## The save/load screen (ui/save_menu/save_screen.gd) over the title.
 func _on_load_game() -> void:
 	if is_instance_valid(_saves) or _starting:
+		return
+	if PAINTED:
+		# Over the painting, which stays lit on Load Game underneath.
+		_art_menu.light("load")
+		_art_menu.locked = true
+		_saves = SaveScreen.open(self, SaveScreen.Mode.LOAD)
+		_saves.closed.connect(func() -> void:
+			if is_instance_valid(_art_menu):
+				_art_menu.locked = false)
+		_saves.load_chosen.connect(func(path: String) -> void:
+			_saves.close()
+			get_tree().root.remove_meta("preview")
+			_load_path = path
+			_go("res://intro.tscn", true))
 		return
 	# Beside the menu, which narrows to a sidebar with Load Game lit.
 	_menu.look = TitleMenu.Look.LOAD
