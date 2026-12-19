@@ -755,6 +755,14 @@ func _build_ship() -> void:
 	tiles.set("crashed", crashed)
 	scene_root.add_child(tiles)
 	tiles.owner = scene_root
+	# Occlusion culling from the hull's own carved CSG mesh (built at
+	# runtime): what the walls hide isn't drawn; windows and doorways are
+	# holes in it, so what shows through them still is.
+	var occ := OccluderInstance3D.new()
+	occ.name = "HullOccluder"
+	occ.set_script(load("res://ship/hull_occluder.gd"))
+	scene_root.add_child(occ)
+	occ.owner = scene_root
 	var dressing := Node3D.new()
 	dressing.name = "CorridorDressing"
 	dressing.set_script(load("res://ship/corridor_dressing.gd"))
