@@ -652,8 +652,10 @@ func _build_ship() -> void:
 	_repair_bench()
 	_box(eng, "PowerPanel", Vector3(-5.6, 0.8, -1.3), Vector3(-4.3, 2.0, -1.2), "trim")
 	_box(eng, "Shelves", Vector3(-6.3, 0, 2.9), Vector3(-5.0, 2.0, 3.4), "trim")
-	_mesh_box(scene_root, "PowerPanelScreen", Vector3(-4.95, 1.4, -1.18), Vector3(1.0, 0.6, 0.02), "screen_cyan")
-	_parts_barrel(Vector3(-3.4, 0, -0.5))
+	# (No screen on the power panel: the user had it taken off.)
+	# The parts barrel stands at the bench's right-hand end (seen from its
+	# front), between it and the forward wall.
+	_parts_barrel(Vector3(-5.75, 0, -0.86))
 
 	var gunner := _furniture("GunnerFurniture")
 	_box(gunner, "TurretConsole", Vector3(-6.2, 0, 6.7), Vector3(-3.8, 1.0, 7.3), "trim")
@@ -703,13 +705,15 @@ func _build_ship() -> void:
 		_add(scene_root, panel, "CockpitPanel")
 		_interactable(use, "PilotSeat", "pilot_seat", Vector3(3.3, 0.0, -11.0),
 			{"interact_range": 1.2, "panel_path": NodePath("../../CockpitPanel")})
-		# The jack socket on the back wall beside it: Meki plugs in here.
-		var socket: Node3D = (load("res://ship/mechanical_assembly.tscn") as PackedScene).instantiate()
-		socket.set("outer_radius", 0.2)
-		# Back of the housing flush with the wall, face out into the room.
-		socket.position = Vector3(-3.6, 1.38, -1.3 + 0.26 * 0.4)
-		socket.rotation.y = PI
-		_add(scene_root, socket, "JackSocket")
+	# The round jack socket on engineering's forward wall (in the wreck too,
+	# where it's only a fitting): in space Meki plugs in here.
+	var socket: Node3D = (load("res://ship/mechanical_assembly.tscn") as PackedScene).instantiate()
+	socket.set("outer_radius", 0.2)
+	# Back of the housing flush with the wall, face out into the room.
+	socket.position = Vector3(-3.6, 1.38, -1.3 + 0.26 * 0.4)
+	socket.rotation.y = PI
+	_add(scene_root, socket, "JackSocket")
+	if not crashed:
 		_interactable(use, "JackSocket", "jack_socket", Vector3(-3.6, 1.2, -1.0),
 			{"interact_range": 1.7, "socket_path": NodePath("../../JackSocket")})
 		_thought_zones()
@@ -723,7 +727,8 @@ func _build_ship() -> void:
 		"Limping along at 31%. It's been humming like that since the pirates hit us.", 1.4)
 	# Just behind the repair bench's front edge (_repair_bench()).
 	_interactable(use, "Workbench", "workbench", Vector3(_bench_point(0, 0.3).x, 1.0, BENCH_Z), {"interact_range": 1.6})
-	_interactable(use, "PartsBarrel", "parts_barrel", Vector3(-3.4, 1.0, -0.5), {"interact_range": 1.5, "per_rummage": 3})
+	# Over the parts barrel (_parts_barrel, at the bench's right-hand end).
+	_interactable(use, "PartsBarrel", "parts_barrel", Vector3(-5.75, 1.0, -0.86), {"interact_range": 1.5, "per_rummage": 3})
 	_inspect(use, "TurretControls", Vector3(-5.0, 1.0, 6.4), "Turret controls",
 		"Turret systems cold. Nothing to shoot at out here. Thankfully.", 1.8)
 	_inspect(use, "SuitLocker", Vector3(1.7, 1.0, 7.1), "EVA suit",
@@ -2564,7 +2569,8 @@ func _reactor_pod() -> void:
 	_add(body, cs, "Shape")
 
 
-# Barrel of salvage in engineering with parts poking out of the top.
+# Barrel of salvage in engineering (the pipes and parts that stuck out of
+# its top were taken out at the user's request).
 func _parts_barrel(pos: Vector3) -> void:
 	var b := _add(scene_root, Node3D.new(), "PartsBarrel")
 	b.position = pos
@@ -2574,37 +2580,6 @@ func _parts_barrel(pos: Vector3) -> void:
 	_ccyl(solid, "Rim", 0.315, 0.04, Vector3(0, 0.86, 0), "metal_dark")
 	var hole := _ccyl(solid, "Hollow", 0.27, 0.3, Vector3(0, 0.78, 0), "metal_dark")
 	hole.operation = CSGShape3D.OPERATION_SUBTRACTION
-	# Junk: pipes, coils, capacitors and a panel at odd angles.
-	var junk := [["pipe", Vector3(0.08, 0.95, 0.05), Vector3(0.3, 0, 0.4), "copper"],
-		["pipe", Vector3(-0.1, 0.92, -0.06), Vector3(-0.45, 0.3, 0.1), "metal_dark"],
-		["cap", Vector3(-0.05, 0.9, 0.12), Vector3(0.6, 0, -0.3), "panel_led"],
-		["cap", Vector3(0.12, 0.88, -0.1), Vector3(-0.2, 0, 0.7), "hazard"],
-		["coil", Vector3(-0.12, 0.86, 0.05), Vector3(1.2, 0.2, 0.3), "copper"],
-		["panel", Vector3(0.02, 0.98, -0.12), Vector3(0.35, 0.6, -0.2), "trim"],
-		["pipe", Vector3(0.14, 0.97, 0.12), Vector3(0.15, 0, -0.55), "cable"]]
-	for i in junk.size():
-		var j: Array = junk[i]
-		var mi := MeshInstance3D.new()
-		match j[0]:
-			"pipe":
-				mi.mesh = _scyl(0.025, 0.5, 10)
-			"cap":
-				mi.mesh = _scyl(0.035, 0.12, 12)
-			"coil":
-				var tm := TorusMesh.new()
-				tm.inner_radius = 0.05
-				tm.outer_radius = 0.08
-				tm.rings = 16
-				tm.ring_segments = 6
-				mi.mesh = tm
-			"panel":
-				var bm := BoxMesh.new()
-				bm.size = Vector3(0.22, 0.3, 0.015)
-				mi.mesh = bm
-		mi.material_override = mats[j[3]]
-		mi.position = j[1]
-		mi.rotation = j[2]
-		_add(b, mi, "Junk%d" % i)
 
 
 # Battered cream storage crates: rounded shell, lid seam, latches, side grips.

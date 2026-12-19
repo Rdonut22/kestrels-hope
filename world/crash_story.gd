@@ -417,24 +417,11 @@ func _add_letter() -> void:
 	_ship.add_child(letter)
 	letter.position = LETTER_AT
 	letter.rotation.y = 0.35
-	var paper := MeshInstance3D.new()
-	paper.name = "Paper"
-	var pm := PlaneMesh.new()
-	pm.size = Vector2(0.21, 0.28)
-	paper.mesh = pm
-	var m := StandardMaterial3D.new()
-	m.albedo_color = Color(0.86, 0.83, 0.74)
-	m.roughness = 0.9
-	paper.material_override = m
-	letter.add_child(paper)
-	# A few lines of writing.
-	var ink := StandardMaterial3D.new()
-	ink.albedo_color = Color(0.15, 0.15, 0.2)
-	for i in 7:
-		var line := MeshInstance3D.new()
-		var lm := PlaneMesh.new()
-		lm.size = Vector2(0.15 - (0.06 if i == 6 else 0.0) - randf() * 0.02, 0.004)
-		line.mesh = lm
-		line.material_override = ink
-		line.position = Vector3(-0.005, 0.001, -0.1 + i * 0.028)
-		letter.add_child(line)
+	# The note, handwritten in Hale's notebook lying open on the floor
+	# (ship/hale_notebook.gd, the user's model).
+	var book := HaleNotebook.new()
+	book.name = "Notebook"
+	# The notebook's underside on the floor (the node sits at the old
+	# paper's height, a few millimetres up).
+	book.position = Vector3(0, -0.005, 0)
+	letter.add_child(book)

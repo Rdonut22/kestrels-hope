@@ -60,8 +60,9 @@ func _ready() -> void:
 	_body.text = text
 	_body.autowrap_mode = TextServer.AUTOWRAP_WORD
 	_body.custom_minimum_size = Vector2(708, 0)
-	_body.add_theme_font_override("font", load("res://ui/fonts/JetBrainsMono-Regular.ttf"))
-	_body.add_theme_font_size_override("font_size", 15)
+	# In Hale's hand (the same pen as the notebook, ship/hale_notebook.gd).
+	_body.add_theme_font_override("font", load("res://ui/fonts/Caveat.ttf"))
+	_body.add_theme_font_size_override("font_size", 27)
 	_body.add_theme_color_override("font_color", Color(0.85, 0.95, 1.0))
 	box.add_child(_body)
 	_body.position = Vector2(26, 58)
