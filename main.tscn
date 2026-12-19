@@ -25,7 +25,7 @@ background_mode = 2
 sky = SubResource("Sky_ryguw")
 ambient_light_source = 2
 ambient_light_color = Color(0.66, 0.62, 0.55, 1)
-ambient_light_energy = 0.25
+ambient_light_energy = 0.1
 reflected_light_source = 1
 tonemap_mode = 4
 tonemap_exposure = 1.05
@@ -50,7 +50,7 @@ radius = 0.15
 [node name="WorldEnvironment" type="WorldEnvironment" parent="." unique_id=114272333]
 environment = SubResource("Environment_d13ii")
 
-[node name="ShipInterior" type="Node3D" parent="." unique_id=643483552 instance=ExtResource("2_dg77c")]
+[node name="ShipInterior" type="Node3D" parent="." unique_id=526516705 instance=ExtResource("2_dg77c")]
 
 [node name="Player" type="CharacterBody3D" parent="." unique_id=1728964109]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.3, 1.1, -6.5)
@@ -59,14 +59,14 @@ script = ExtResource("1_ig7tw")
 [node name="CollisionShape3D" type="CollisionShape3D" parent="Player" unique_id=1791278488]
 shape = SubResource("CapsuleShape3D_0xm2m")
 
-[node name="Model" type="Node3D" parent="Player" unique_id=99512584 instance=ExtResource("4_ycdy4")]
+[node name="Model" type="Node3D" parent="Player" unique_id=360707237 instance=ExtResource("4_ycdy4")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -1, 0)
 script = ExtResource("5_w48qg")
 
 [node name="CameraPivot" type="Node3D" parent="Player" unique_id=865327466]
 transform = Transform3D(1, 0, 0, 0, 0.9800666, 0.19866933, 0, -0.19866933, 0.9800666, 0, 0.75, 0)
 
-[node name="SpringArm3D" type="SpringArm3D" parent="Player/CameraPivot" unique_id=1467926448]
+[node name="SpringArm3D" type="SpringArm3D" parent="Player/CameraPivot" unique_id=1596610132]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.5, 0, 0)
 shape = SubResource("SphereShape3D_1u8w0")
 spring_length = 2.4
@@ -74,20 +74,20 @@ margin = 0.15
 
 [node name="Camera3D" type="Camera3D" parent="Player/CameraPivot/SpringArm3D" unique_id=499175855]
 
-[node name="ShipHum" type="AudioStreamPlayer" parent="." unique_id=2113299936]
+[node name="ShipHum" type="AudioStreamPlayer" parent="." unique_id=382581318]
 script = ExtResource("6_vivmo")
 
-[node name="HUD" type="CanvasLayer" parent="." unique_id=1972060942 groups=["hud"] instance=ExtResource("7_2cqfq")]
+[node name="HUD" type="CanvasLayer" parent="." unique_id=597513322 groups=["hud"] instance=ExtResource("7_2cqfq")]
 script = ExtResource("8_yaehf")
 
-[node name="Meki" type="CharacterBody3D" parent="." unique_id=572451894]
+[node name="Meki" type="CharacterBody3D" parent="." unique_id=1622007707]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -5.2504997, 1.09936, 0.869)
 script = ExtResource("9_074og")
 
-[node name="ShipPower" type="Node" parent="." unique_id=1534932206]
+[node name="ShipPower" type="Node" parent="." unique_id=1426685935]
 script = ExtResource("10_cegan")
 lights_path = NodePath("../ShipInterior/Lights")
 hum_path = NodePath("../ShipHum")
 
-[node name="Descent" type="Node3D" parent="." unique_id=2138069358]
+[node name="Descent" type="Node3D" parent="." unique_id=1300084488]
 script = ExtResource("11_82xsv")
