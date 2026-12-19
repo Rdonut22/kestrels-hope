@@ -61,6 +61,9 @@ func _run() -> void:
 	_check(SavePlaces.at("res://main.tscn", Vector3(5, 0, -12))["id"] == "kestrel", "aboard the ship is the Kestrel")
 	_check(SavePlaces.at("res://crash_site.tscn", Vector3(30, 0, 25))["id"] == "kestrel", "beside the wreck is the Kestrel")
 	_check(SavePlaces.at("res://crash_site.tscn", Vector3(400, 0, 0))["id"] == "uncharted", "far from the wreck isn't")
+	_check(SavePlaces.at("res://crash_site.tscn", Vector3(140, 0, -10))["id"] == "great_ring", "by the ring is the Great Ring")
+	_check(SavePlaces.at("res://crash_site.tscn", Vector3(450, 0, 20))["id"] == "greenhouse", "in the dome is the Greenhouse")
+	_check(ResourceLoader.exists(SavePlaces.by_id("great_ring")["image"]) and ResourceLoader.exists(SavePlaces.by_id("greenhouse")["image"]), "their pictures are there")
 	_check(SaveIcons.nice_when("2026-12-14 23:41:05") == PackedStringArray(["Dec 14, 2026", "11:41 PM"]), "date and time read nicely")
 	_check(SaveIcons.nice_play(5 * 3600 + 32 * 60) == "5h 32m", "play time reads nicely")
 	var t0: float = gs.play_time

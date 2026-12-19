@@ -9,7 +9,20 @@ extends RefCounted
 ## metres of `centre`. To add a place, add an entry and a picture (any size;
 ## the card crops it to a wide strip, keeping the middle) in places/.
 
+##
+## The pictures are from the user's menu asset sheet. old_city_ruins.png
+## and river_stacks.png are there for places not in the game yet.
 const PLACES := [
+	{
+		"id": "greenhouse",
+		"name": "The Greenhouse",
+		"icon": "compass",
+		"image": "res://ui/save_menu/places/greenhouse.png",
+		# Its glass dome in the forest east of the wreck (world/ambient_music.gd).
+		"near_scenes": ["res://crash_site.tscn"],
+		"centre": Vector3(455.0, 0, 14.5),
+		"radius": 26.0,
+	},
 	{
 		"id": "kestrel",
 		"name": "The Kestrel",
@@ -21,6 +34,16 @@ const PLACES := [
 		"near_scenes": ["res://crash_site.tscn"],
 		"centre": Vector3(0, 0, 0),
 		"radius": 70.0,
+	},
+	{
+		"id": "great_ring",
+		"name": "The Great Ring",
+		"icon": "compass",
+		"image": "res://ui/save_menu/places/great_ring.png",
+		# Round the ring (RING_POS in tools/build_scenes.gd, 40 m across).
+		"near_scenes": ["res://crash_site.tscn"],
+		"centre": Vector3(132, 0, -16),
+		"radius": 60.0,
 	},
 ]
 
