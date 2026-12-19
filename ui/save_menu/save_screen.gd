@@ -37,6 +37,10 @@ var mode := Mode.LOAD
 ## Ask before loading (from the pause menu, where the game in progress
 ## would be left).
 var confirm_load := false
+## Docked beside another panel (the title menu, ui/title_menu/title_menu.gd):
+## returns the rect to fill, and the screen is drawn without its dimming or
+## its own heading. Empty: centred, as everywhere else.
+var dock := Callable()
 
 ## Scale: 1 for a 600-pixel-tall panel.
 var k := 1.0
@@ -426,13 +430,19 @@ func _build() -> void:
 	var vs := get_viewport().get_visible_rect().size
 	var h := minf(vs.y * 0.94, 1000.0)
 	var w := minf(h * 0.98, vs.x * 0.94)
-	k = h / 600.0
+	var docked := dock.is_valid()
+	var area := Rect2((vs - Vector2(w, h)) * 0.5, Vector2(w, h))
+	if docked:
+		area = dock.call()
+		w = area.size.x
+		h = area.size.y
+	k = minf(h / 600.0, vs.y / 720.0) if docked else h / 600.0
 	_root = Control.new()
 	_root.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_root.mouse_filter = Control.MOUSE_FILTER_STOP
 	add_child(_root)
 	var dim := ColorRect.new()
-	dim.color = Color(0.03, 0.012, 0.0, 0.72)
+	dim.color = Color(0.03, 0.012, 0.0, 0.0 if docked else 0.72)
 	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_root.add_child(dim)
 	var panel := PanelContainer.new()
@@ -444,12 +454,13 @@ func _build() -> void:
 	panel.add_theme_stylebox_override("panel", frame)
 	panel.custom_minimum_size = Vector2(w, h)
 	panel.size = Vector2(w, h)
-	panel.position = (vs - panel.size) * 0.5
+	panel.position = area.position
 	_root.add_child(panel)
 	var col := VBoxContainer.new()
 	col.add_theme_constant_override("separation", int(10 * k))
 	panel.add_child(col)
-	col.add_child(_header())
+	if not docked:
+		col.add_child(_header())
 	var row := HBoxContainer.new()
 	row.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	row.add_theme_constant_override("separation", int(6 * k))

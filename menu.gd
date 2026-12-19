@@ -27,10 +27,10 @@ var _cam_base: Transform3D
 var _fade: ColorRect
 var _t := 0.0
 var _starting := false
-var _buttons: Array[Button] = []
 ## The save Load Game picked ("": the game in progress, for Continue).
 var _load_path := ""
 var _saves: SaveScreen
+var _menu: TitleMenu
 
 
 func _ready() -> void:
@@ -315,57 +315,21 @@ func _build_ui() -> void:
 	_backdrop.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_backdrop.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	layer.add_child(_backdrop)
-	var font: FontFile = load("res://ui/fonts/Dena.otf")
-	var shadow := Color(0.12, 0.04, 0.1, 0.85)
-
-	var box := VBoxContainer.new()
-	box.position = Vector2(72, 64)
-	box.add_theme_constant_override("separation", 6)
-	layer.add_child(box)
-	var title := Label.new()
-	title.text = "KESTREL'S HOPE"
-	title.add_theme_font_override("font", font)
-	title.add_theme_font_size_override("font_size", 64)
-	title.add_theme_color_override("font_color", Color(1.0, 0.92, 0.82))
-	title.add_theme_color_override("font_shadow_color", shadow)
-	title.add_theme_constant_override("shadow_offset_x", 3)
-	title.add_theme_constant_override("shadow_offset_y", 4)
-	box.add_child(title)
-	var sub := Label.new()
-	sub.text = "stranded on an uncharted world"
-	sub.add_theme_font_override("font", font)
-	sub.add_theme_font_size_override("font_size", 24)
-	sub.add_theme_color_override("font_color", Color(0.98, 0.78, 0.88, 0.9))
-	sub.add_theme_color_override("font_shadow_color", shadow)
-	sub.add_theme_constant_override("shadow_offset_y", 2)
-	box.add_child(sub)
-	var gap := Control.new()
-	gap.custom_minimum_size = Vector2(0, 34)
-	box.add_child(gap)
-	for item in [["Continue", _on_continue, Game.state().has_save()],
-			["Load Game", _on_load_game, not Game.state().list_saves().is_empty()], ["New Game", _on_new_game, true],
-			["Crash Site (preview)", _on_crash_site, true], ["Quit", _on_quit, true]]:
-		var b := Button.new()
-		b.text = item[0]
-		b.flat = true
-		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
-		b.disabled = not item[2]
-		b.focus_mode = Control.FOCUS_NONE
-		b.add_theme_font_override("font", font)
-		b.add_theme_font_size_override("font_size", 30)
-		b.add_theme_color_override("font_color", Color(1.0, 0.93, 0.86))
-		b.add_theme_color_override("font_hover_color", Color(1.0, 0.62, 0.82))
-		b.add_theme_color_override("font_focus_color", Color(1.0, 0.62, 0.82))
-		b.add_theme_color_override("font_hover_pressed_color", Color(0.78, 0.58, 1.0))
-		b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
-		b.add_theme_color_override("font_pressed_color", Color(0.78, 0.58, 1.0))
-		b.add_theme_color_override("font_disabled_color", Color(1, 1, 1, 0.32))
-		b.add_theme_color_override("font_outline_color", shadow)
-		b.add_theme_constant_override("outline_size", 6)
-		if item[2]:
-			b.pressed.connect(item[1])
-			_buttons.append(b)
-		box.add_child(b)
+	# The menu panel (ui/title_menu/title_menu.gd).
+	_menu = TitleMenu.new()
+	_menu.items = [
+		["continue", "Continue", "play", Game.state().has_save()],
+		["new", "New Game", "plus", true],
+		["load", "Load Game", "folder", not Game.state().list_saves().is_empty()],
+		# No settings screen yet: shown, not usable.
+		["settings", "Settings", "gear", false],
+		["quit", "Quit", "power", true],
+	]
+	_menu.chosen.connect(_on_chosen)
+	layer.add_child(_menu)
+	# The crash-site preview (a look around that doesn't touch the save):
+	# a small link at the foot of the panel rather than a main button.
+	_menu.add_link("PREVIEW CRASH SITE", _on_crash_site)
 
 	_fade = ColorRect.new()
 	_fade.color = Color.BLACK
@@ -378,17 +342,6 @@ func _build_ui() -> void:
 ## A controller: the buttons take focus (lit like the mouse's hover) so the
 ## d-pad or left stick moves between them and the south button chooses
 ## (ui/gamepad.gd). With the mouse they stay unfocusable, as before.
-func _input(event: InputEvent) -> void:
-	var pad := event is InputEventJoypadButton or (event is InputEventJoypadMotion and absf((event as InputEventJoypadMotion).axis_value) > 0.5)
-	if not pad or _buttons.is_empty() or _starting or is_instance_valid(_saves):
-		return
-	if get_viewport().gui_get_focus_owner() == null:
-		for b in _buttons:
-			b.focus_mode = Control.FOCUS_ALL
-		_buttons[0].grab_focus()
-		get_viewport().set_input_as_handled()
-
-
 ## The menu's music comes from AudioManager's MENU state (its track slot).
 func _start_music() -> void:
 	AudioHub.get_manager().set_state(AudioHub.State.MENU, 4.0)
@@ -422,6 +375,20 @@ func _show_loading() -> void:
 	l.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT, Control.PRESET_MODE_MINSIZE, 36)
 
 
+func _on_chosen(id: String) -> void:
+	if _starting or is_instance_valid(_saves):
+		return
+	match id:
+		"continue":
+			_on_continue()
+		"new":
+			_on_new_game()
+		"load":
+			_on_load_game()
+		"quit":
+			_on_quit()
+
+
 func _on_new_game() -> void:
 	get_tree().root.remove_meta("preview")
 	Game.state().reset()
@@ -438,7 +405,18 @@ func _on_continue() -> void:
 func _on_load_game() -> void:
 	if is_instance_valid(_saves) or _starting:
 		return
-	_saves = SaveScreen.open(self, SaveScreen.Mode.LOAD)
+	# Beside the menu, which narrows to a sidebar with Load Game lit.
+	_menu.look = TitleMenu.Look.LOAD
+	_menu.light("load")
+	_menu.locked = true
+	_saves = SaveScreen.new()
+	_saves.mode = SaveScreen.Mode.LOAD
+	_saves.dock = _menu.load_area
+	add_child(_saves)
+	_saves.closed.connect(func() -> void:
+		if is_instance_valid(_menu):
+			_menu.look = TitleMenu.Look.FULL
+			_menu.locked = false)
 	_saves.load_chosen.connect(func(path: String) -> void:
 		_saves.close()
 		get_tree().root.remove_meta("preview")
