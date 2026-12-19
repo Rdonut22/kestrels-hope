@@ -366,11 +366,17 @@ func _fixtures() -> void:
 
 
 ## The light's own material with its lamps glowing (glow 0: unlit).
+## Meshy marks the whole model fully metallic: in the dim corridor that
+## shows mostly the sky's reflection, a flat tan sheen over its painted
+## detail, so it's kept part metallic (as the cockpit's left wall is).
 func _lamp_material(src: Material, glow: float) -> Material:
 	var base := src as StandardMaterial3D
-	if base == null or glow <= 0.0:
+	if base == null:
 		return src
 	var m := base.duplicate() as StandardMaterial3D
+	m.metallic = minf(m.metallic, 0.35)
+	if glow <= 0.0:
+		return m
 	m.emission_enabled = true
 	m.emission = LAMP_WARM
 	m.emission_texture = load(WALL_LIGHT_GLOW)
