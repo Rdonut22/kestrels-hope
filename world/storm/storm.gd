@@ -244,7 +244,11 @@ func _update_light() -> void:
 	if _env:
 		_env.ambient_light_energy = _env.ambient_light_energy * lerpf(1.0, 0.62, k) + flash_out * 1.4
 		_env.ambient_light_color = _env.ambient_light_color.lerp(Color(0.42, 0.46, 0.55), k * 0.6)
-		var fog := _env.fog_light_color.lerp(Color(0.24, 0.26, 0.3), k * 0.7)
+		# The rain's grey, no brighter than the haze it replaces (at night a
+		# day-bright grey would light up the far forest).
+		var grey := Color(0.24, 0.26, 0.3) * minf(1.0, _env.fog_light_color.get_luminance() / 0.4)
+		grey.a = 1.0
+		var fog := _env.fog_light_color.lerp(grey, k * 0.7)
 		_env.fog_light_color = fog.lerp(Color(0.75, 0.8, 0.95), flash_out * 0.6)
 		_env.fog_depth_begin = lerpf(_base_fog.x, 3.0, k)
 		_env.fog_depth_end = lerpf(_base_fog.y, 240.0, k)

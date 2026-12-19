@@ -142,15 +142,22 @@ func _apply() -> void:
 	# (Daytime shade a touch lighter than it was, so the forest floor under
 	# the redwoods isn't near black.)
 	_env.ambient_light_energy = lerpf(0.34, 0.64, day) * lerpf(1.0, indoor_ambient, _indoor)
-	# The haze: green-blue by day, peach at sunset, mauve in twilight.
-	var night_fog := Color(0.1, 0.13, 0.22)
-	var day_fog := Color(0.52, 0.7, 0.66)
-	var fog := night_fog.lerp(day_fog, day)
-	fog = fog.lerp(Color(0.86, 0.6, 0.5), golden * 0.8)
-	fog = fog.lerp(Color(0.36, 0.3, 0.46), twilight * 0.75)
+	# The haze: green-blue by day, dusty rose at sunset, deep blue-violet in
+	# twilight, night blue. Past the fog's end a far tree is nothing but the
+	# haze colour, so the haze has to stay a little darker than the sky behind
+	# the treetops or the far forest glows paler than the sky. It follows the
+	# sky's own stages (world/atmosphere_sky.gdshaderinc, atm_stage), which
+	# darken well before `day` reaches 0.
+	var stage := Vector3(smoothstep(0.3, 0.0, s), smoothstep(0.0, -0.1, s), smoothstep(-0.1, -0.24, s))
+	var fog := Color(0.52, 0.7, 0.66)
+	fog = fog.lerp(Color(0.36, 0.3, 0.38), stage.x)
+	fog = fog.lerp(Color(0.12, 0.12, 0.22), stage.y)
+	fog = fog.lerp(Color(0.1, 0.13, 0.22), stage.z)
 	_env.fog_light_color = fog
-	# Haze glows towards a low sun.
-	_env.fog_sun_scatter = 0.35 * golden
+	# Haze glows towards a low sun, and stops once the sun's light has gone
+	# (the glow is lit by the sky's directional light, which after sunset is
+	# the moon: left on, it lit the far forest up pale lavender all evening).
+	_env.fog_sun_scatter = 0.35 * golden * clampf(_sun.light_energy / 0.3, 0.0, 1.0)
 
 	var tint := Color(0.4, 0.46, 0.66).lerp(Color(1, 1, 1), day)
 	tint = tint.lerp(Color(1.0, 0.74, 0.56), golden * 0.55)
