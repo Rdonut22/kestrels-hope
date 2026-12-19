@@ -3,11 +3,24 @@ extends Node3D
 ## Start menu: the pilot sits on top of the Great Ring at dusk, looking out
 ## over the forest toward his crashed ship. Title and buttons are drawn at
 ## low resolution and scaled up with nearest filtering for a pixel look.
+##
+## Opening fast: the title and buttons show straight away over a dark
+## backdrop (the buttons work from the start), while the backdrop scene (the
+## crash site, WORLD) loads in a background thread. Once it's in and its
+## shaders are warmed up (ShaderWarmup.warm_behind), it fades in behind the
+## title.
 
 # Front edge of the lookout deck on top of the ring (ring-local space).
 const RING_TOP_LOCAL := Vector3(0, 46.62, 6.15)
+const WORLD := "res://crash_site.tscn"
+## Seconds for the title to come up, and for the world to fade in behind it.
+const TITLE_IN := 0.3
+const WORLD_IN := 1.4
 
-@onready var world: Node3D = $World
+## The backdrop scene, once loaded ("World").
+var world: Node3D
+var _backdrop: ColorRect
+var _world_loading := false
 
 var _cam: Camera3D
 var _cam_base: Transform3D
@@ -21,18 +34,39 @@ var _saves: SaveScreen
 
 
 func _ready() -> void:
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	_build_ui()
+	_start_music()
+	# The backdrop, in the background.
+	_world_loading = ResourceLoader.load_threaded_request(WORLD, "", true) == OK
+	if not _world_loading:
+		_add_world(load(WORLD))
+	# Load where the buttons lead in the background while the title shows:
+	# the saved game's scene, or the ship for a new game.
+	var saved: String = Game.state().saved_scene() if Game.state().has_save() else ""
+	var next := saved if not saved.is_empty() else "res://main.tscn"
+	if next != WORLD:
+		Game.state().prefetch(next)
+
+
+func _add_world(ps: PackedScene) -> void:
+	if ps == null or _starting:
+		return
+	world = ps.instantiate() as Node3D
+	world.name = "World"
+	add_child(world)
 	_quiet_world()
 	_set_midday()
 	_extend_forest()
 	var seat := _place_pilot()
 	_setup_camera(seat)
-	_build_ui()
-	_start_music()
-	# Load where the buttons lead in the background while the title shows:
-	# the saved game's scene, or the ship for a new game. (The crash site is
-	# already loaded: it's the title's backdrop.)
-	var saved: String = Game.state().saved_scene() if Game.state().has_save() else ""
-	Game.state().prefetch(saved if not saved.is_empty() else "res://main.tscn")
+	await get_node("/root/ShaderWarmup").call("warm_behind", self)
+	if not is_instance_valid(_backdrop) or _starting:
+		return
+	var tw := create_tween()
+	tw.set_trans(Tween.TRANS_SINE)
+	tw.tween_property(_backdrop, "color:a", 0.0, WORLD_IN)
+	tw.tween_callback(_backdrop.queue_free)
 
 
 func _quiet_world() -> void:
@@ -256,6 +290,16 @@ func _setup_camera(seat: Transform3D) -> void:
 
 
 func _process(delta: float) -> void:
+	if _world_loading:
+		var st := ResourceLoader.load_threaded_get_status(WORLD)
+		if st == ResourceLoader.THREAD_LOAD_LOADED:
+			_world_loading = false
+			_add_world(ResourceLoader.load_threaded_get(WORLD) as PackedScene)
+		elif st != ResourceLoader.THREAD_LOAD_IN_PROGRESS:
+			_world_loading = false
+			_add_world(load(WORLD))
+	if _cam == null:
+		return
 	_t += delta
 	# Slow, breathing drift.
 	var sway := Vector3(sin(_t * 0.13) * 0.25, sin(_t * 0.09) * 0.12, 0.0)
@@ -265,6 +309,12 @@ func _process(delta: float) -> void:
 func _build_ui() -> void:
 	var layer := CanvasLayer.new()
 	add_child(layer)
+	# Behind the title until the world's in (dusk dark, not grey).
+	_backdrop = ColorRect.new()
+	_backdrop.color = Color(0.025, 0.02, 0.035)
+	_backdrop.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_backdrop.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	layer.add_child(_backdrop)
 	var font: FontFile = load("res://ui/fonts/Dena.otf")
 	var shadow := Color(0.12, 0.04, 0.1, 0.85)
 
@@ -322,7 +372,7 @@ func _build_ui() -> void:
 	_fade.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_fade.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	layer.add_child(_fade)
-	create_tween().tween_property(_fade, "color:a", 0.0, 2.5)
+	create_tween().tween_property(_fade, "color:a", 0.0, TITLE_IN)
 
 
 ## A controller: the buttons take focus (lit like the mouse's hover) so the

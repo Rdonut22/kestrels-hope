@@ -11,7 +11,9 @@ extends CanvasLayer
 ## scene already warmed up this session starts as before. Not in the
 ## playtests (their own SceneTree), so their timing is unchanged.
 
-const SCENES := ["res://menu.tscn", "res://main.tscn", "res://crash_site.tscn"]
+## (The start menu warms its own backdrop with warm_behind(), under its
+## title, so the game opens straight onto the menu.)
+const SCENES := ["res://main.tscn", "res://crash_site.tscn"]
 ## Directions looked in: every 45 degrees round, a little up and down.
 const YAWS := 8
 const PITCHES := [-0.35, 0.3]
@@ -43,6 +45,16 @@ func _on_scene_changed() -> void:
 	_warm_up(scene)
 
 
+## Warm up `scene` with no cover and without pausing: for the start menu,
+## which hides it behind its own backdrop while its buttons stay live.
+## Returns at once where warm-ups are off (headless, playtests).
+func warm_behind(scene: Node) -> void:
+	if get_tree().get_script() != null or DisplayServer.get_name() == "headless":
+		return
+	await _look_around(scene)
+	print("ShaderWarmup: menu backdrop ready")
+
+
 func _warm_up(scene: Node) -> void:
 	_busy = true
 	var t0 := Time.get_ticks_msec()
@@ -59,6 +71,18 @@ func _warm_up(scene: Node) -> void:
 	note.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
 	note.position -= Vector2(140, 60)
 	_cover.add_child(note)
+	await _look_around(scene)
+	get_tree().paused = was_paused
+	print("ShaderWarmup: %s ready in %d ms" % [scene.scene_file_path if is_instance_valid(scene) else "?", Time.get_ticks_msec() - t0])
+	var tw := create_tween()
+	tw.tween_property(_cover, "modulate:a", 0.0, FADE)
+	tw.tween_callback(_cover.queue_free)
+	_busy = false
+
+
+## Look all round from the current camera, a frame each way, so everything
+## near gets drawn (and its shaders compiled) once.
+func _look_around(scene: Node) -> void:
 	# Let the scene finish setting up (and its camera become current).
 	for i in 3:
 		await get_tree().process_frame
@@ -76,16 +100,13 @@ func _warm_up(scene: Node) -> void:
 		look.make_current()
 		for pitch: float in PITCHES:
 			for k in YAWS:
+				if not is_instance_valid(look):
+					return
 				look.rotation = Vector3(pitch, TAU * k / YAWS, 0.0)
 				for f in FRAMES_EACH:
 					await get_tree().process_frame
 		if is_instance_valid(cam):
 			cam.make_current()
-		look.queue_free()
+		if is_instance_valid(look):
+			look.queue_free()
 		await get_tree().process_frame
-	get_tree().paused = was_paused
-	print("ShaderWarmup: %s ready in %d ms" % [scene.scene_file_path if is_instance_valid(scene) else "?", Time.get_ticks_msec() - t0])
-	var tw := create_tween()
-	tw.tween_property(_cover, "modulate:a", 0.0, FADE)
-	tw.tween_callback(_cover.queue_free)
-	_busy = false
