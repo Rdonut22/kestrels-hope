@@ -83,10 +83,10 @@ group_uniforms detail;
 uniform bool detail_enabled = true;
 // Tileable tangent-space normal map and a grey noise (materials/master_surface/).
 uniform sampler2D detail_normal_texture : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
-// Repeats per metre (2.0: the detail tiles every 50 cm).
-uniform float detail_scale = 2.0;
-uniform float detail_normal_strength : hint_range(0.0, 2.0) = 0.35;
-uniform float detail_roughness_strength : hint_range(0.0, 1.0) = 0.12;
+// Repeats per metre (4.0: the detail tiles every 25 cm).
+uniform float detail_scale = 4.0;
+uniform float detail_normal_strength : hint_range(0.0, 2.0) = 0.12;
+uniform float detail_roughness_strength : hint_range(0.0, 1.0) = 0.1;
 // Higher: sharper hand-over between the three projections.
 uniform float detail_blend_sharpness : hint_range(1.0, 16.0) = 4.0;
 // Metres from the camera: full detail up close, none past fade_end (no
