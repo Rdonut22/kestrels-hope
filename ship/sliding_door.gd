@@ -12,6 +12,9 @@ extends Node3D
 @export var sluggish := false
 ## Stays shut through the opening, until Gana has eaten (the cockpit).
 @export var opening_lock := false
+## How far out from each face of the wall the door senses someone (metres,
+## to the edge of their body): it opens only when you're right at it.
+@export var sense_reach := 0.3
 
 var _open := 0.0
 var _target := 0.0
@@ -39,6 +42,17 @@ func _ready() -> void:
 		_sound.unit_size = SOUND_UNIT
 		_sound.max_distance = SOUND_RANGE
 	var sensor: Area3D = $Sensor
+	# Only right at the door (the scene builder's sensor reaches 1.8 m out
+	# each side): the box's depth across the wall, x in the door's frame.
+	var cs := sensor.get_node_or_null("Shape") as CollisionShape3D
+	if cs and cs.shape is BoxShape3D:
+		var box := (cs.shape as BoxShape3D).duplicate() as BoxShape3D
+		var wall := 0.3
+		var frame := get_node_or_null("Frame") as Node3D
+		if frame:
+			wall = frame.scale.x * 0.3
+		box.size.x = wall + 2.0 * sense_reach
+		cs.shape = box
 	sensor.body_entered.connect(_on_body_entered)
 	sensor.body_exited.connect(_on_body_exited)
 
