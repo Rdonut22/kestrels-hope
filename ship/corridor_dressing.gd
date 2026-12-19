@@ -328,60 +328,11 @@ func _labels() -> void:
 		add_child(l)
 
 
-## The ceiling lights: the user's wall light (Meshy, full model and
-## textures, ship/models/wall_light/) under each CEILING_PANELS stretch,
-## lying along the corridor with its mounting plate on the ceiling. Its warm
-## lamp parts glow (wall_light_glow.png, masked from its colour texture);
-## after the crash they're dark, but for one dim light near the quarters.
-## The model: 1.9 long along its Y, plate on its -Z side at z -0.195.
-const WALL_LIGHT := "res://ship/models/wall_light/wall_light.glb"
-const WALL_LIGHT_GLOW := "res://ship/models/wall_light/wall_light_glow.png"
-const WALL_LIGHT_SCALE := 0.85
-const WALL_LIGHT_PLATE := 0.195
-const CEILING_Y := 2.97
-const LAMP_WARM := Color(1.0, 0.86, 0.62)
-
+## The ceiling lights themselves hang from the corridor's pool lights
+## (ship/ceiling_light.gd, placed by tools/build_scenes.gd at CEILING_PANELS'
+## centres); here, the pipe runs either side of them.
 func _fixtures() -> void:
-	var scene := load(WALL_LIGHT) as PackedScene
-	# Model Y along the corridor (+Z), its plate (-Z) up against the ceiling.
-	var basis := Basis(Vector3.RIGHT, Vector3.BACK, Vector3.DOWN).scaled(Vector3.ONE * WALL_LIGHT_SCALE)
-	for i in CEILING_PANELS.size():
-		var z0: float = CEILING_PANELS[i][0]
-		var z1: float = CEILING_PANELS[i][1]
-		var glow := 2.2
-		if crashed:
-			glow = 0.35 if i == 0 else 0.0
-		var fixture: Node3D = scene.instantiate()
-		fixture.name = "CeilingLight%d" % i
-		fixture.transform = Transform3D(basis, Vector3(-0.15, CEILING_Y - WALL_LIGHT_PLATE * WALL_LIGHT_SCALE, (z0 + z1) * 0.5))
-		add_child(fixture)
-		for mi in fixture.find_children("*", "MeshInstance3D", true, false):
-			var m := mi as MeshInstance3D
-			for s in m.mesh.get_surface_count():
-				var key := "%s_%d" % [str(glow), s]
-				if not _mats.has("wall_light_" + key):
-					_mats["wall_light_" + key] = _lamp_material(m.mesh.surface_get_material(s), glow)
-				m.set_surface_override_material(s, _mats["wall_light_" + key])
 	_ceiling_pipes()
-
-
-## The light's own material with its lamps glowing (glow 0: unlit).
-## Meshy marks the whole model fully metallic: in the dim corridor that
-## shows mostly the sky's reflection, a flat tan sheen over its painted
-## detail, so it's kept part metallic (as the cockpit's left wall is).
-func _lamp_material(src: Material, glow: float) -> Material:
-	var base := src as StandardMaterial3D
-	if base == null:
-		return src
-	var m := base.duplicate() as StandardMaterial3D
-	m.metallic = minf(m.metallic, 0.35)
-	if glow <= 0.0:
-		return m
-	m.emission_enabled = true
-	m.emission = LAMP_WARM
-	m.emission_texture = load(WALL_LIGHT_GLOW)
-	m.emission_energy_multiplier = glow
-	return m
 
 
 ## Pipe runs along the ceiling either side of the light panels: two dark

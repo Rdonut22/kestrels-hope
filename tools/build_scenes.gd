@@ -212,16 +212,28 @@ func _mesh_box(parent: Node, name: String, pos: Vector3, size: Vector3, mat: Str
 	return _add(parent, mi, name)
 
 
+## A room's ceiling light: the light hangs just under the bulb of a
+## ceiling fixture (ship/ceiling_light.gd, the user's model), whose bulb glows
+## with it. pos gives x and z; the height is the fixture's.
 func _light(parent: Node, name: String, pos: Vector3, color: Color, energy: float, rng: float) -> void:
 	var l := OmniLight3D.new()
-	l.position = pos
+	l.position = Vector3(pos.x, CEILING_Y - CeilingLight.LIGHT_DROP, pos.z)
 	l.light_color = color
 	l.light_energy = energy * 0.55
 	l.omni_range = rng * 1.25
 	l.omni_attenuation = 0.6
 	_add(parent, l, name)
-	var warm := color.r > color.b * 1.5
-	_mesh_box(l, "Fixture", Vector3(0, 0.2, 0), Vector3(0.2, 0.05, 1.6), "fixture_warm" if warm else "fixture")
+	_ceiling_light(l)
+
+
+## The fixture over a light (its child, its plate on the ceiling).
+const CEILING_Y := 2.97
+
+func _ceiling_light(l: OmniLight3D) -> void:
+	var f := Node3D.new()
+	f.set_script(load("res://ship/ceiling_light.gd"))
+	f.position = Vector3(0, CEILING_Y - l.position.y, 0)
+	_add(l, f, "Fixture")
 
 
 func _glass(parent: Node, name: String, pos: Vector3, size: Vector3) -> void:
@@ -545,9 +557,11 @@ func _build_ship() -> void:
 	# ceiling between them stay dark.
 	# DeckPoolD is only a faint fill in the dark gap near the mats.
 	# [name, z, energy, range]
+	# The three with a fixture (ship/ceiling_light.gd) hang just under its bulb.
 	for d in [["DeckFore", -3.6, 2.0, 3.8], ["DeckMid", 1.1, 1.9, 3.8], ["DeckPoolD", 4.3, 0.12, 2.0], ["DeckAft", 6.9, 1.4, 3.6]]:
 		var pool := OmniLight3D.new()
-		pool.position = Vector3(-0.15, 2.85, d[1])
+		var fixture: bool = d[0] != "DeckPoolD"
+		pool.position = Vector3(-0.15, CEILING_Y - CeilingLight.LIGHT_DROP if fixture else 2.85, d[1])
 		pool.light_color = Color(1.0, 0.95, 0.88)
 		pool.light_energy = d[2]
 		pool.omni_range = d[3]
@@ -557,6 +571,8 @@ func _build_ship() -> void:
 		# third of the frame). The steep falloff keeps the dark gaps.
 		pool.shadow_enabled = false
 		_add(lights, pool, d[0])
+		if fixture:
+			_ceiling_light(pool)
 	var lounge_warm := OmniLight3D.new()
 	lounge_warm.position = Vector3(1.2, 2.2, 1.4)
 	lounge_warm.light_color = Color(1.0, 0.82, 0.62)
@@ -3244,10 +3260,9 @@ func _apply_crash_damage() -> void:
 	var dead := ["DeckMid", "DeckPoolD", "DeckLoungeWarm", "Kitchen", "Gunner", "Bathroom", "CanopyFill"]
 	for l in lights.get_children():
 		if l is OmniLight3D:
+			# (A fixture's bulb follows its light: these go dark with it.)
 			if l.name in dead:
 				l.light_energy = 0.0
-				if l.has_node("Fixture"):
-					l.get_node("Fixture").material_override = mats["metal_dark"]
 			else:
 				l.light_energy *= 0.35
 	var flicker: OmniLight3D = lights.get_node("DeckFore")

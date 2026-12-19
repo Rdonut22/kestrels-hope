@@ -37,6 +37,9 @@ const LETTER_AT := Vector3(4.2, 0.07, 2.85)
 var _ship: Node3D
 var _meki: Node3D
 var _lights := {}   # Light3D -> [energy, colour]
+## The ceiling lights on backup power (until Meki's repaired).
+const BACKUP_AMBER := Color(1.0, 0.5, 0.16)
+const BACKUP_ENERGY := 0.22
 var _emergency: Array[Light3D] = []
 var _red: Array[OmniLight3D] = []
 var _damage: Node3D
@@ -129,6 +132,15 @@ func _backup_lighting(on: bool) -> void:
 				continue
 			_lights[l] = [l.light_energy, l.light_color]
 			l.light_energy = 0.0
+			# Ceiling lights stay on, on backup power: a low amber glow from
+			# each bulb (its fixture follows it, ship/ceiling_light.gd).
+			if l.get_node_or_null("Fixture") is CeilingLight:
+				l.light_energy = BACKUP_ENERGY
+				l.light_color = BACKUP_AMBER
+				# The flickering one (ship/flicker_light.gd) flickers as dim.
+				if l.get("base_energy") != null:
+					l.set_meta("base_energy", l.get("base_energy"))
+					l.set("base_energy", BACKUP_ENERGY)
 		for p in RED_LIGHTS:
 			var r := OmniLight3D.new()
 			r.light_color = Color(1.0, 0.16, 0.1)
@@ -143,6 +155,9 @@ func _backup_lighting(on: bool) -> void:
 		if is_instance_valid(l):
 			l.light_energy = _lights[l][0]
 			l.light_color = _lights[l][1]
+			if l.has_meta("base_energy"):
+				l.set("base_energy", l.get_meta("base_energy"))
+				l.remove_meta("base_energy")
 	_lights.clear()
 	for l in _emergency:
 		if is_instance_valid(l):
