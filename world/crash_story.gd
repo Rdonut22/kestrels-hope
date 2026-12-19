@@ -38,7 +38,7 @@ var _ship: Node3D
 var _meki: Node3D
 var _lights := {}   # Light3D -> [energy, colour]
 ## The ceiling lights on backup power (until Meki's repaired).
-const BACKUP_AMBER := Color(1.0, 0.5, 0.16)
+const BACKUP_AMBER := Color(1.0, 0.42, 0.08)
 const BACKUP_ENERGY := 0.22
 var _emergency: Array[Light3D] = []
 var _red: Array[OmniLight3D] = []

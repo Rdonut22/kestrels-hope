@@ -24,8 +24,10 @@ const PLATE := 0.195
 ## the fixture, which hangs 0.33 m.
 const LIGHT_DROP := 0.39
 const LAYER := 1 << 11
-## Bulb brightness per unit of the light's energy.
-const GLOW_PER_ENERGY := 1.6
+## Bulb brightness for the light's energy: BULB_GLOW * sqrt(energy). A bulb
+## looks far brighter than the room it lights, dim ones most of all (a
+## backup-power glow still reads as a lit bulb).
+const BULB_GLOW := 2.5
 
 var _mats: Array[StandardMaterial3D] = []
 var _light: Light3D
@@ -80,4 +82,4 @@ func _follow() -> void:
 	_seen_color = c
 	for m in _mats:
 		m.emission = c
-		m.emission_energy_multiplier = e * GLOW_PER_ENERGY
+		m.emission_energy_multiplier = BULB_GLOW * sqrt(maxf(e, 0.0))
