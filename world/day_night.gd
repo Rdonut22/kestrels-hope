@@ -16,6 +16,12 @@ var _moon: DirectionalLight3D
 var _env: Environment
 var _sky: ShaderMaterial
 var _was_night := false
+## Inside the wreck the sky's ambient light hardly reaches: the rooms are lit
+## by their ceiling lights (and lamps you can see), not a glow from nowhere.
+## The share of the ambient left inside, eased in and out at the hatch.
+@export var indoor_ambient := 0.2
+var _indoor := 0.0
+var _outdoor: Node   # world/outdoor_music.gd: is Gana outside?
 var _tinted: Array[ShaderMaterial] = []
 
 
@@ -27,6 +33,7 @@ func _ready() -> void:
 	_sun = get_parent().get_node("Sun")
 	_moon = get_parent().get_node("Moon")
 	_env = get_parent().get_node("WorldEnvironment").environment
+	_outdoor = get_parent().get_node_or_null("OutdoorMusic")
 	_sky = _env.sky.sky_material
 	_was_night = not is_night()
 	# Pixel-art world materials take an explicit tint instead of scene lighting.
@@ -77,6 +84,9 @@ func _process(delta: float) -> void:
 	if next >= 24.0:
 		_next_day()
 	hour = fmod(next, 24.0)
+	if _outdoor and _outdoor.has_method("is_outside"):
+		var inside := 0.0 if _outdoor.is_outside() else 1.0
+		_indoor = move_toward(_indoor, inside, delta * 1.5)
 	_apply()
 
 
@@ -131,7 +141,7 @@ func _apply() -> void:
 	_env.ambient_light_color = amb
 	# (Daytime shade a touch lighter than it was, so the forest floor under
 	# the redwoods isn't near black.)
-	_env.ambient_light_energy = lerpf(0.34, 0.64, day)
+	_env.ambient_light_energy = lerpf(0.34, 0.64, day) * lerpf(1.0, indoor_ambient, _indoor)
 	# The haze: green-blue by day, peach at sunset, mauve in twilight.
 	var night_fog := Color(0.1, 0.13, 0.22)
 	var day_fog := Color(0.52, 0.7, 0.66)

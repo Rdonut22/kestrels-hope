@@ -3,23 +3,22 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://cvndr5qkaaesa"
-path.s3tc="res://.godot/imported/repair_bench_1.jpg-33fba549b860aab0c193c8d5de0d6250.s3tc.ctex"
+path="res://.godot/imported/repair_bench_1.jpg-33fba549b860aab0c193c8d5de0d6250.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc"],
-"vram_texture": true
+"vram_texture": false
 }
 generator_parameters={
-"md5": "4fc281ee683af8929c921f925587c878"
+"md5": "3d900609368572fdfb075cdcf6b97ea5"
 }
 
 [deps]
 
 source_file="res://ship/models/repair_bench/repair_bench_1.jpg"
-dest_files=["res://.godot/imported/repair_bench_1.jpg-33fba549b860aab0c193c8d5de0d6250.s3tc.ctex"]
+dest_files=["res://.godot/imported/repair_bench_1.jpg-33fba549b860aab0c193c8d5de0d6250.ctex"]
 
 [params]
 
-compress/mode=2
+compress/mode=0
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

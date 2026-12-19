@@ -20,8 +20,6 @@ extends Node
 
 const MEKI_FLOOR := Vector3(3.75, 0.16, -10.95)
 const MEKI_BENCH := Vector3(-5.95, 1.1, 1.1)
-## Extra red lights where the ship has no emergency light of its own.
-const RED_LIGHTS := [Vector3(4.5, 2.4, 2.6), Vector3(4.0, 2.4, -4.6), Vector3(-0.15, 2.6, -2.8)]
 ## Hanging wires: [top, length]. The end sparks now and then.
 const WIRES := [[Vector3(4.55, 2.62, -9.2), 1.05], [Vector3(0.45, 2.78, -2.6), 0.9], [Vector3(-3.7, 2.7, 0.2), 0.8]]
 ## Leaks: [puddle centre, radius, colour]. A drip falls into each.
@@ -141,15 +139,8 @@ func _backup_lighting(on: bool) -> void:
 				if l.get("base_energy") != null:
 					l.set_meta("base_energy", l.get("base_energy"))
 					l.set("base_energy", BACKUP_ENERGY)
-		for p in RED_LIGHTS:
-			var r := OmniLight3D.new()
-			r.light_color = Color(1.0, 0.16, 0.1)
-			r.light_energy = 0.8
-			r.omni_range = 4.5
-			r.shadow_enabled = false
-			_ship.add_child(r)
-			r.position = p
-			_red.append(r)
+		# (No extra red lights: the light comes only from fittings you can
+		# see, here the emergency lamps and the ceiling lights.)
 		return
 	for l: Light3D in _lights:
 		if is_instance_valid(l):

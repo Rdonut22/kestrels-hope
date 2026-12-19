@@ -226,8 +226,9 @@ func _light(parent: Node, name: String, pos: Vector3, color: Color, energy: floa
 	_ceiling_light(l)
 
 
-## The fixture over a light (its child, its plate on the ceiling).
-const CEILING_Y := 2.97
+## The fixture over a light (its child, its plate on the ceiling panels'
+## face, ship/ceiling_tiles.gd).
+const CEILING_Y := CeilingTiles.FACE_Y
 
 func _ceiling_light(l: OmniLight3D) -> void:
 	var f := Node3D.new()
@@ -542,26 +543,20 @@ func _build_ship() -> void:
 	keep.operation = CSGShape3D.OPERATION_INTERSECTION
 
 	var lights := _add(scene_root, Node3D.new(), "Lights")
+	# Light comes only from fittings you can see (the ceiling lights here;
+	# lamps, strips and screens elsewhere): no hidden fill lights.
 	_light(lights, "Cockpit", Vector3(4.0, 2.75, -8.6), Color(0.85, 0.9, 1.0), 1.1, 5.0)
-	var canopy_fill := OmniLight3D.new()
-	canopy_fill.position = Vector3(4.0, 1.6, -11.6)
-	canopy_fill.light_color = Color(0.6, 0.75, 1.0)
-	canopy_fill.light_energy = 0.6
-	canopy_fill.omni_range = 3.5
-	_add(lights, canopy_fill, "CanopyFill")
 	_light(lights, "Kitchen", Vector3(4.0, 2.75, -5.1), Color(1.0, 0.85, 0.65), 1.1, 4.0)
 	_light(lights, "Lounge", Vector3(3.6, 2.75, 1.6), Color(1.0, 0.68, 0.42), 0.9, 6.0)
 	# Corridor: each light hangs just under one of the luminous ceiling
 	# panels (ship/corridor_dressing.gd CEILING_PANELS) and falls off
 	# steeply, so the light pools beneath the panels and the stretches of
 	# ceiling between them stay dark.
-	# DeckPoolD is only a faint fill in the dark gap near the mats.
-	# [name, z, energy, range]
-	# The three with a fixture (ship/ceiling_light.gd) hang just under its bulb.
-	for d in [["DeckFore", -3.6, 2.0, 3.8], ["DeckMid", 1.1, 1.9, 3.8], ["DeckPoolD", 4.3, 0.12, 2.0], ["DeckAft", 6.9, 1.4, 3.6]]:
+	# [name, z, energy, range]; each hangs just under its fixture's bulb
+	# (ship/ceiling_light.gd).
+	for d in [["DeckFore", -3.6, 2.0, 3.8], ["DeckMid", 1.1, 1.9, 3.8], ["DeckAft", 6.9, 1.4, 3.6]]:
 		var pool := OmniLight3D.new()
-		var fixture: bool = d[0] != "DeckPoolD"
-		pool.position = Vector3(-0.15, CEILING_Y - CeilingLight.LIGHT_DROP if fixture else 2.85, d[1])
+		pool.position = Vector3(-0.15, CEILING_Y - CeilingLight.LIGHT_DROP, d[1])
 		pool.light_color = Color(1.0, 0.95, 0.88)
 		pool.light_energy = d[2]
 		pool.omni_range = d[3]
@@ -571,21 +566,11 @@ func _build_ship() -> void:
 		# third of the frame). The steep falloff keeps the dark gaps.
 		pool.shadow_enabled = false
 		_add(lights, pool, d[0])
-		if fixture:
-			_ceiling_light(pool)
-	var lounge_warm := OmniLight3D.new()
-	lounge_warm.position = Vector3(1.2, 2.2, 1.4)
-	lounge_warm.light_color = Color(1.0, 0.82, 0.62)
-	lounge_warm.light_energy = 0.5
-	lounge_warm.omni_range = 3.2
-	_add(lights, lounge_warm, "DeckLoungeWarm")
+		_ceiling_light(pool)
 	_light(lights, "Quarters", Vector3(-0.4, 2.75, -7.7), Color(1.0, 0.8, 0.6), 1.0, 4.5)
 	_light(lights, "Bathroom", Vector3(-4.3, 2.75, -3.0), Color(0.95, 0.97, 1.0), 0.8, 3.5)
 	_light(lights, "Engineering", Vector3(-4.6, 2.75, 1.4), Color(1.0, 0.65, 0.4), 0.9, 4.5)
 	_light(lights, "Gunner", Vector3(-5.0, 2.75, 5.5), Color(1.0, 0.35, 0.3), 0.8, 4.0)
-	_glow(lights, "RampGlow", Vector3(0.0, 0.6, 8.7), 0.25, 2.5)
-	_glow(lights, "EngineeringGlow", Vector3(-3.0, 0.5, 1.1), 0.6, 2.5)
-	_glow(lights, "KitchenGlow", Vector3(3.6, 2.2, -5.2), 0.5, 2.5)
 
 	var cockpit := _furniture("CockpitFurniture")
 	_box(cockpit, "Console", Vector3(2.6, 0, -12.6), Vector3(5.4, 0.95, -11.9), "trim")
@@ -758,6 +743,13 @@ func _build_ship() -> void:
 	floors.set_script(load("res://ship/room_floors.gd"))
 	scene_root.add_child(floors)
 	floors.owner = scene_root
+	# The user's ceiling panels over every flat room ceiling.
+	var tiles := Node3D.new()
+	tiles.name = "CeilingTiles"
+	tiles.set_script(load("res://ship/ceiling_tiles.gd"))
+	tiles.set("crashed", crashed)
+	scene_root.add_child(tiles)
+	tiles.owner = scene_root
 	var dressing := Node3D.new()
 	dressing.name = "CorridorDressing"
 	dressing.set_script(load("res://ship/corridor_dressing.gd"))
@@ -1207,12 +1199,6 @@ func _side_arch(z: float) -> void:
 		cs.shape = sh
 		cs.position = Vector3(q.x, q.y, z)
 		_add(body, cs, "Shape%d" % k)
-	var glow := OmniLight3D.new()
-	glow.position = Vector3(0.9, 1.5, z)
-	glow.light_color = Color(1.0, 0.7, 0.45)
-	glow.light_energy = 0.35
-	glow.omni_range = 3.0
-	_add(arch, glow, "ArchGlow")
 
 
 # Wall-mounted exhaust unit on the deck's left wall: grille housing, a big
@@ -1270,12 +1256,6 @@ func _exhaust() -> void:
 		_add(ex, wheel, "Wheel" + tag)
 	_pipe(ex, "GaugeBody", Vector3(-2.1, 1.12, 4.42), Vector3(-2.07, 1.12, 4.42), 0.055, "metal_dark")
 	_pipe(ex, "GaugeFace", Vector3(-2.075, 1.12, 4.42), Vector3(-2.068, 1.12, 4.42), 0.045, "counter")
-	var warm := OmniLight3D.new()
-	warm.position = Vector3(-1.6, 1.3, 5.4)
-	warm.light_color = Color(1.0, 0.62, 0.32)
-	warm.light_energy = 0.45
-	warm.omni_range = 3.0
-	_add(ex, warm, "ExhaustGlow")
 
 
 # Structural ribs arching over the deck, pipes and cables along the
@@ -1584,8 +1564,9 @@ func _update_main() -> void:
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	# Soft ivory, not orange (the interior art direction).
 	env.ambient_light_color = Color(0.66, 0.62, 0.55)
-	# Low, so unlit stretches of the corridor stay in shadow.
-	env.ambient_light_energy = 0.25
+	# Very low: the rooms are lit by their ceiling lights and the lamps you
+	# can see, and the stretches between them fall into shadow.
+	env.ambient_light_energy = 0.1
 	env.tonemap_exposure = 1.05
 	env.reflected_light_source = Environment.REFLECTION_SOURCE_DISABLED
 	env.tonemap_mode = Environment.TONE_MAPPER_AGX
@@ -2506,8 +2487,9 @@ func _bookshelf() -> void:
 	_interactable(scene_root, "BookshelfUse", "bookshelf", Vector3(2.95, 1.0, 4.2), {"interact_range": 1.6})
 
 
-# The user's repair bench (Meshy, decimated to 24k triangles by
-# tools/simplify_glb.py, textures 1024 px) against engineering's port wall,
+# The user's repair bench (Meshy "Repair Station", the full model: 1.65M
+# triangles, 2048 px textures kept lossless; Godot's distance versions
+# lighten it far off) against engineering's port wall,
 # where the box workbench stood: Meki lies on its work mat. The model faces
 # +Z, pegboard at the back; turned a quarter (+Z to +X) it faces into the
 # room, its length along Z. BENCH_SCALE puts its desk top (model y -0.122)
@@ -3257,7 +3239,7 @@ func _apply_crash_damage() -> void:
 
 	# Lights: mostly dead or dim, red emergency lights, one flickering.
 	var lights := R.get_node("Lights")
-	var dead := ["DeckMid", "DeckPoolD", "DeckLoungeWarm", "Kitchen", "Gunner", "Bathroom", "CanopyFill"]
+	var dead := ["DeckMid", "Kitchen", "Gunner", "Bathroom"]
 	for l in lights.get_children():
 		if l is OmniLight3D:
 			# (A fixture's bulb follows its light: these go dark with it.)
