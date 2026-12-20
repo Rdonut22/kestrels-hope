@@ -493,19 +493,20 @@ func _add_letter() -> void:
 
 ## The heater's electrical panel on the corridor face of engineering's wall,
 ## left of its doorway (seen from the corridor), and the heater itself on the
-## same wall's engineering side, across the doorway (interactables/heater/).
+## same wall beside it, past the rib post (interactables/heater/).
 ## (Measured, December 2026: the corridor wall is clear between the doorway
-## trim, z 2.64 at panel height, and a rib post at z 3.06; the room side
-## between the forward wall's dressing, z -1.07, and the trim, z -0.42.)
+## trim, z 2.64 at panel height, and a rib post at z 3.06; past the post
+## it's bare from z 3.40 to 4.25 between 1.15 m and the exhaust duct at
+## 1.86 m, where the heater goes, beside the panel.)
 const HEATER_PANEL_AT := Vector3(-2.30, 1.47, 2.922)
-const HEATER_UNIT_AT := Vector3(-2.60, 1.40, -0.75)
+const HEATER_UNIT_AT := Vector3(-2.30, 1.475, 3.80)
 
 func _add_heater() -> void:
 	var unit := Node3D.new()
 	unit.name = "Heater"
 	unit.set_script(load("res://interactables/heater/heater_unit.gd"))
 	unit.position = HEATER_UNIT_AT
-	unit.rotation.y = -PI / 2       # facing into engineering (-X)
+	unit.rotation.y = PI / 2        # facing into the corridor (+X), by the panel
 	_ship.add_child(unit)
 	var panel := Node3D.new()
 	panel.name = "HeaterPanel"
@@ -514,3 +515,84 @@ func _add_heater() -> void:
 	panel.rotation.y = PI / 2        # facing into the corridor (+X)
 	panel.set("heater", unit)
 	_ship.add_child(panel)
+	_add_ratchet()
+	_add_coil.call_deferred()
+
+
+## Gana's ratchet, hung by its eye on a peg in the bench pegboard's gap
+## right of the round tool (the repair bench model's own pegboard: model
+## x 0.235..0.314, y 0.26..0.45 is bare board, its face at model z -0.431).
+const PEG_AT := Vector3(0.276, 0.43, -0.431)
+
+func _add_ratchet() -> void:
+	if Game.state().has_flag("ratchet_taken") or Game.state().has_item("ratchet"):
+		return
+	var bench := _ship.find_child("RepairBench", true, false)
+	var bm: Node3D = bench.get_node_or_null("Model") if bench else null
+	if bm == null:
+		return
+	var out := bm.global_basis.z.normalized()
+	var up := bm.global_basis.y.normalized()
+	var hole := bm.to_global(PEG_AT)
+	# The peg: a bent steel wire out of the board, the ratchet hung on it.
+	var wire := Hardware.metal("satin")
+	var peg_pts := HeaterPanelModel._bezier(hole, hole + out * 0.03, hole + out * 0.05, hole + out * 0.052 + up * 0.012, 10)
+	var peg := HeaterPanelModel._part(bench, "RatchetPeg", HeaterPanelModel._tube(peg_pts, 0.0024, 10), wire, Vector3.ZERO, Vector3.ZERO)
+	peg.transform = bench.global_transform.affine_inverse()
+	var pick := Node3D.new()
+	pick.name = "RatchetPickup"
+	pick.set_script(load("res://interactables/heater/pickup.gd"))
+	pick.set("prompt", "Take the ratchet")
+	pick.set("item", "ratchet")
+	pick.set("taken_flag", "ratchet_taken")
+	pick.set("interact_range", 2.2)
+	bench.add_child(pick)
+	var r := RatchetModel.new()
+	pick.add_child(r)
+	# Hanging from the peg's top through its eye: handle up, drive to the
+	# board, the head swinging just clear of it.
+	var z := out
+	var y := -up
+	var x := y.cross(z)
+	var eye_top := hole + up * 0.0021 + out * 0.024
+	var b := Basis(x, y, z)
+	pick.global_transform = Transform3D(b, eye_top - b * RatchetModel.HOLE)
+
+
+## The new heater coil: the user's copper coil, lying on the big junk
+## pile out past the breach (JunkPile), on its side facing the wreck.
+func _add_coil() -> void:
+	if Game.state().has_flag("coil_taken") or Game.state().has_flag("heater_coil_in"):
+		return
+	var pile := get_tree().current_scene.get_node_or_null("JunkPile") as Node3D if get_tree().current_scene else null
+	if pile == null:
+		return
+	for i in 4:
+		await get_tree().physics_frame
+	var to_ship := _ship.global_position - pile.global_position
+	to_ship.y = 0.0
+	var dir := to_ship.normalized()
+	var space := pile.get_world_3d().direct_space_state
+	var spot := pile.global_position + dir * 1.35
+	var q := PhysicsRayQueryParameters3D.create(spot + Vector3.UP * 4.0, spot + Vector3.DOWN * 3.0)
+	var hit := space.intersect_ray(q)
+	var at: Vector3 = hit.position if hit else spot
+	var nrm: Vector3 = hit.normal if hit else Vector3.UP
+	var pick := Node3D.new()
+	pick.name = "CoilPickup"
+	pick.set_script(load("res://interactables/heater/pickup.gd"))
+	pick.set("prompt", "Take the copper coil")
+	pick.set("item", "coil")
+	pick.set("taken_flag", "coil_taken")
+	pick.set("interact_range", 2.0)
+	pick.set("take_line", "A copper coil. Not a mark on it... that'll do for the heater.")
+	get_tree().current_scene.add_child(pick)
+	var coil: Node3D = (load(HeaterPanelModel.COIL) as PackedScene).instantiate()
+	coil.scale = Vector3.ONE * 0.15
+	pick.add_child(coil)
+	# Lying on its side across the slope, settled a little into the junk.
+	var side := dir.cross(nrm).normalized()
+	var fwd := nrm.cross(side).normalized()
+	var b := Basis(side, nrm, -fwd).orthonormalized()
+	b = b * Basis(Vector3.UP, 0.4)
+	pick.global_transform = Transform3D(b, at + nrm * 0.02)

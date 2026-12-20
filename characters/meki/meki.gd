@@ -31,7 +31,7 @@ var _arm: Node3D
 var _trail: Array[Vector3] = []
 var _trail_timer := 0.0
 var _blocked := 0.0
-var _flash: SpotLight3D
+var _flash: Node3D
 var _flash_tween: Tween
 var _flash_target := Vector3.INF
 
@@ -246,25 +246,18 @@ static func _yaw_to(dir: Vector3) -> float:
 	return atan2(-dir.z, dir.x)
 
 
-## His flashlight, from his lens: a cool white spot with soft shadows, for
-## when the ship's power is cut (the heater panel, interactables/heater/).
-## Aimed at `target` if given, else where Gana is looking.
+## His flashlight, for when the ship's power is cut (the heater panel,
+## interactables/heater/): an LED torch's beam in the dark. The GL
+## Compatibility renderer has no light cookies, so the beam is three
+## spotlights on one axis, as a real reflector throws it: a tight, hard-
+## edged hotspot, the main beam round it, and a wide dim spill; the first
+## two cast crisp shadows (a small source). Dust drifts through the beam.
+## It sits just in front of his shell (so his body never blocks it), aimed
+## at `target`, or where Gana is looking; his hover sways it a little.
 func flashlight(on: bool, target := Vector3.INF) -> void:
 	_flash_target = target
 	if on and _flash == null:
-		_flash = SpotLight3D.new()
-		_flash.name = "Flashlight"
-		_flash.light_color = Color(0.92, 0.96, 1.0)
-		_flash.spot_range = 7.0
-		_flash.spot_angle = 26.0
-		_flash.spot_angle_attenuation = 1.6
-		_flash.spot_attenuation = 0.9
-		_flash.shadow_enabled = true
-		_flash.shadow_blur = 1.5
-		_flash.light_specular = 0.7
-		_flash.light_energy = 0.0
-		add_child(_flash)
-		_flash.position = Vector3(0, 0.02, 0)
+		_flash = _build_flashlight()
 	if _flash == null:
 		return
 	if _flash_tween:
@@ -272,13 +265,85 @@ func flashlight(on: bool, target := Vector3.INF) -> void:
 	_flash_tween = create_tween()
 	if on:
 		_flash.visible = true
+		_aim_flashlight()
 		_play("res://audio/sfx/click.ogg")
-		# A flicker as it catches, then steady.
-		for e in [1.6, 0.2, 1.2, 0.5, 2.4]:
-			_flash_tween.tween_property(_flash, "light_energy", e, 0.05)
+		# It catches with a stutter, then holds steady.
+		for e in [0.7, 0.05, 0.45, 0.15, 1.0]:
+			_flash_tween.tween_method(_set_flash, _flash_level, e, 0.05)
 	else:
-		_flash_tween.tween_property(_flash, "light_energy", 0.0, 0.25)
+		_flash_tween.tween_method(_set_flash, _flash_level, 0.0, 0.25)
 		_flash_tween.tween_callback(func() -> void: _flash.visible = false)
+
+
+const FLASH_CORE := 9.0
+const FLASH_BEAM := 4.2
+const FLASH_SPILL := 0.9
+
+
+func _build_flashlight() -> Node3D:
+	var rig := Node3D.new()
+	rig.name = "Flashlight"
+	rig.top_level = true
+	add_child(rig)
+	# [name, angle, energy, colour, edge, shadows]
+	for l in [["Core", 8.5, FLASH_CORE, Color(0.94, 0.97, 1.0), 0.45, true],
+			["Beam", 17.0, FLASH_BEAM, Color(0.96, 0.97, 1.0), 0.9, true],
+			["Spill", 36.0, FLASH_SPILL, Color(1.0, 0.95, 0.88), 1.8, false]]:
+		var s := SpotLight3D.new()
+		s.name = l[0]
+		s.spot_angle = l[1]
+		s.light_energy = 0.0
+		s.light_color = l[3]
+		s.spot_angle_attenuation = l[4]
+		s.spot_range = 6.0
+		s.spot_attenuation = 1.2
+		s.light_specular = 1.0
+		s.shadow_enabled = l[5]
+		s.shadow_bias = 0.004
+		s.shadow_normal_bias = 0.4
+		s.shadow_blur = 0.35
+		s.set_meta("full", l[2])
+		rig.add_child(s)
+	# Dust motes, lit only where the beam catches them.
+	var dust := CPUParticles3D.new()
+	dust.name = "Dust"
+	dust.amount = 70
+	dust.lifetime = 9.0
+	dust.preprocess = 9.0
+	dust.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
+	dust.emission_box_extents = Vector3(0.16, 0.16, 0.35)
+	dust.position = Vector3(0, 0, -0.45)
+	dust.direction = Vector3(0, 1, 0)
+	dust.spread = 180.0
+	dust.gravity = Vector3(0, -0.004, 0)
+	dust.initial_velocity_min = 0.002
+	dust.initial_velocity_max = 0.01
+	dust.scale_amount_min = 0.4
+	dust.scale_amount_max = 1.0
+	dust.local_coords = false
+	var q := QuadMesh.new()
+	q.size = Vector2(0.0022, 0.0022)
+	var dm := StandardMaterial3D.new()
+	dm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	dm.albedo_color = Color(0.85, 0.82, 0.78, 0.55)
+	dm.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+	dm.roughness = 1.0
+	dm.shadow_to_opacity = false
+	dm.disable_receive_shadows = true
+	q.material = dm
+	dust.mesh = q
+	dust.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	rig.add_child(dust)
+	return rig
+
+
+var _flash_level := 0.0
+
+func _set_flash(level: float) -> void:
+	_flash_level = level
+	for s in _flash.get_children():
+		if s is SpotLight3D:
+			s.light_energy = float(s.get_meta("full")) * level
 
 
 func _aim_flashlight() -> void:
@@ -288,8 +353,16 @@ func _aim_flashlight() -> void:
 	if aim == Vector3.INF and _player:
 		var pivot: Node3D = _player.get_node("CameraPivot")
 		aim = _player.global_position + Vector3(0, 1.0, 0) - pivot.global_transform.basis.z * 4.0
-	if aim != Vector3.INF and _flash.global_position.distance_to(aim) > 0.05:
-		_flash.look_at(aim)
+	if aim == Vector3.INF:
+		return
+	# A hand-held sway: his hover, not a tripod.
+	var t := Time.get_ticks_msec() * 0.001
+	var sway := Vector3(sin(t * 0.9) * 0.006, sin(t * 1.3 + 1.0) * 0.005, 0.0)
+	var dir := (aim - global_position).normalized()
+	var from := global_position + dir * 0.22
+	if from.distance_to(aim) > 0.05:
+		_flash.global_position = from
+		_flash.look_at(aim + sway)
 
 
 ## His telescoping jack arm (characters/meki/jack_arm.gd).

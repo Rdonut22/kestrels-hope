@@ -63,12 +63,6 @@ func interact(_player: Node) -> void:
 		hud().show_message("Can't start repairs yet", 1.8)
 		return
 	if not _repairing():
-		# Once Meki's up, the ratchet for the heater panel's terminals hangs
-		# on the bench's pegboard (interactables/heater/).
-		if Game.state().meki_online and not Game.state().has_item("ratchet"):
-			Game.state().add_item("ratchet")
-			hud().show_message("Took the ratchet off the pegboard.")
-			return
 		hud().show_message(message)
 		return
 	_open()

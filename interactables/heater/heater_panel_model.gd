@@ -92,6 +92,9 @@ var board: Node3D
 var nuts: Array[Node3D] = []
 var studs: Array[Vector3] = []
 var ratchet: Node3D
+## Metres per model unit (the heater panel's scale): sizes the metal's
+## machining marks and Gana's ratchet to the real world.
+var units := 0.34
 ## The door's free edge when shut (for the camera and the latch), model units.
 var door_edge := Vector3.ZERO
 var _box_mat: Material
@@ -286,22 +289,33 @@ func _build_board() -> void:
 				Vector3(BOARD_C.x + sx * (BOARD_SIZE.x * 0.5 - 0.025), BOARD_C.y + sy * (BOARD_SIZE.y * 0.5 - 0.025), front), Vector3(PI / 2, 0, 0))
 	var brass := _surface(Color(0.72, 0.55, 0.3), 0.36, 1.0,
 		{"wear": 0.8, "detail": 100.0, "macro": 10.0, "tint": Color(0.3, 0.28, 0.18), "tint_amount": 0.45, "cavity": 0.8})
-	var nut_mat := _surface(Color(0.62, 0.58, 0.5), 0.34, 1.0,
-		{"wear": 0.9, "detail": 120.0, "macro": 12.0, "tint": Color(0.5, 0.38, 0.22), "tint_amount": 0.35, "cavity": 0.8})
 	var copper := _surface(Color(0.78, 0.42, 0.25), 0.32, 1.0, {"wear": 0.6, "detail": 140.0, "tint": Color(0.25, 0.32, 0.22), "tint_amount": 0.3})
+	# The binding posts: real machined hardware (hardware.gd), a threaded
+	# brass stud, a zinc-plated washer and a chamfered zinc hex nut.
+	var zinc := Hardware.metal("zinc", units)
+	var stud_brass := Hardware.metal("brass", units)
+	var washer_mesh := Hardware.Mesher.new()
+	Hardware.washer(washer_mesh, 0.0092, 0.024, 0.004)
+	var washer := washer_mesh.commit(zinc)
+	var stud_mesh := Hardware.Mesher.new()
+	Hardware.threaded_rod(stud_mesh, 0.0085, 0.058, 0.0042, 0.0011)
+	var stud := stud_mesh.commit(stud_brass)
+	var nut_mesh := Hardware.Mesher.new()
+	Hardware.hex_nut(nut_mesh, 0.0346, 0.016, 0.0076)
+	var nut_shape := nut_mesh.commit(zinc)
 	for i in 3:
 		var p := Vector3(POST_X, ROW_Y[i], front)
 		studs.append(p)
-		_part(board, "Washer%d" % i, _cyl(0.024, 0.024, 0.004, 28), brass, p + Vector3(0, 0, 0.002), Vector3(PI / 2, 0, 0))
-		_part(board, "Stud%d" % i, _cyl(0.0085, 0.0085, 0.058, 16), brass, p + Vector3(0, 0, 0.029), Vector3(PI / 2, 0, 0))
+		_part(board, "Washer%d" % i, washer, null, p, Vector3.ZERO)
+		_part(board, "Stud%d" % i, stud, null, p, Vector3.ZERO)
 		# The wire's bare end, looped round the stud on the washer.
 		_part(board, "Loop%d" % i, _torus(0.0105, 0.0175, 24, 10), copper, p + Vector3(0, 0, 0.0065), Vector3(PI / 2, 0, 0))
 		var nut := Node3D.new()
 		nut.name = "Nut%d" % i
 		nut.position = p + Vector3(0, 0, 0.018 + NUT_LOOSE)
 		board.add_child(nut)
-		_part(nut, "Hex", _cyl(0.02, 0.02, 0.016, 6), nut_mat, Vector3.ZERO, Vector3(PI / 2, 0, 0))
-		_part(nut, "Chamfer", _cyl(0.0175, 0.0195, 0.003, 6), nut_mat, Vector3(0, 0, 0.0095), Vector3(PI / 2, 0, 0))
+		# Each nut sits a little differently (they were never matched).
+		_part(nut, "Hex", nut_shape, null, Vector3.ZERO, Vector3(0, 0, 0.21 * i))
 		nuts.append(nut)
 		var h := Vector3(HOLE_X, ROW_Y[i], front)
 		_part(board, "Grommet%d" % i, _torus(0.0105, 0.019, 24, 10), brass, h + Vector3(0, 0, 0.003), Vector3(PI / 2, 0, 0))
@@ -400,18 +414,16 @@ func _build_meter() -> void:
 	set_needle(NEEDLE_MIN)
 
 
-## Gana's ratchet, shown on a nut while he turns it.
+## Gana's ratchet (ratchet_model.gd, real size), shown on a nut while he
+## turns it: its deep socket over the nut and the stud.
 func _build_ratchet() -> void:
-	ratchet = Node3D.new()
-	ratchet.name = "Ratchet"
-	ratchet.visible = false
-	add_child(ratchet)
-	var chrome := _surface(Color(0.66, 0.67, 0.68), 0.22, 1.0, {"wear": 0.5, "detail": 120.0, "macro": 10.0, "tint": Color(0.5, 0.45, 0.4), "tint_amount": 0.25})
-	var rubber := _surface(Color(0.09, 0.09, 0.1), 0.85, 0.0, {"detail": 150.0, "macro": 10.0})
-	_part(ratchet, "Socket", _cyl(0.026, 0.026, 0.05, 24), chrome, Vector3(0, 0, 0.022), Vector3(PI / 2, 0, 0))
-	_part(ratchet, "Head", _cyl(0.034, 0.034, 0.024, 28), chrome, Vector3(0, 0, 0.06), Vector3(PI / 2, 0, 0))
-	_part(ratchet, "Shaft", _rounded_bar(Vector3(0.026, 0.2, 0.016), 0.007), chrome, Vector3(0, -0.115, 0.06), Vector3.ZERO)
-	_part(ratchet, "Grip", _cyl(0.019, 0.017, 0.15, 20), rubber, Vector3(0, -0.28, 0.06), Vector3.ZERO)
+	var r := RatchetModel.new()
+	r.socket = true
+	r.name = "Ratchet"
+	r.visible = false
+	r.scale = Vector3.ONE / units
+	add_child(r)
+	ratchet = r
 
 
 # ------------------------------------------------------------- controls ---
@@ -441,7 +453,9 @@ func set_nut(i: int, t: float) -> void:
 func show_ratchet(i: int, angle := 0.0) -> void:
 	ratchet.visible = i >= 0
 	if i >= 0:
-		ratchet.position = nuts[i].position + Vector3(0, 0, 0.004)
+		# The socket's mouth just above the washer, over the nut.
+		var mouth := studs[i].z + 0.0045
+		ratchet.position = Vector3(studs[i].x, studs[i].y, mouth - RatchetModel.SOCKET_TIP / units)
 		ratchet.rotation.z = angle
 
 

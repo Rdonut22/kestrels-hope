@@ -89,6 +89,7 @@ func _ready() -> void:
 	prompt = "Heater panel"
 	interact_range = 1.7
 	model = HeaterPanelModel.new()
+	model.units = SCALE
 	model.name = "Model"
 	model.scale = Vector3.ONE * SCALE
 	model.position = Vector3(0, 0, 0.52 * SCALE)
@@ -297,11 +298,11 @@ func _enter() -> void:
 	var tw := create_tween().set_parallel().set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 	# (_update_camera eases the view in from Gana's camera.)
 	tw.tween_property(_cam, "fov", 48.0, 0.55)
-	if _player:
-		(_player.get("mesh") as Node3D).visible = false
+	_hide_gana(true)
 	_select(_sel)
 	if not _powered:
 		_meki_light(true)
+		_dark(true)
 
 
 func _exit() -> void:
@@ -322,8 +323,8 @@ func _exit() -> void:
 	_ui.visible = false
 	if _prev_cam and is_instance_valid(_prev_cam):
 		_prev_cam.make_current()
-	if _player:
-		(_player.get("mesh") as Node3D).visible = true
+	_hide_gana(false)
+	_dark(false)
 	var meki := _meki()
 	if meki and _powered:
 		meki.call("release")
@@ -363,6 +364,10 @@ func _input(event: InputEvent) -> void:
 	if _mode != "work":
 		return
 	Gamepad.note(event)
+	# A line on screen (the green dialogue box) takes the input till it's
+	# dismissed.
+	if hud().dialogue().is_open():
+		return
 	if event.is_action_pressed("ui_cancel"):
 		get_viewport().set_input_as_handled()
 		if not _busy:
@@ -385,6 +390,13 @@ func _stick() -> Vector2:
 
 
 func _work(delta: float) -> void:
+	var talking: bool = hud().dialogue().is_open()
+	_hint.visible = not talking
+	_title.visible = not talking
+	if talking:
+		_grab_was = Input.is_action_pressed("grab")
+		_grab_locked = true
+		return
 	var grab := Input.is_action_pressed("grab")
 	if not grab:
 		_mouse_stick = Vector2.ZERO
@@ -519,7 +531,7 @@ func _grab_start() -> bool:
 				_shock()
 				return false
 			if _coil == "out" and not Game.state().has_item("coil"):
-				_say_meki("We need a new coil in there. The parts barrel by the bench had a copper one.")
+				_say_meki("We need a new coil in there. There's a copper one in the big junk pile outside, past the breach.")
 				return false
 			if _coil == "out":
 				model.coil_new.visible = true
@@ -694,12 +706,15 @@ func _set_power(on: bool) -> void:
 	_rumble(0.4, 0.7, 0.18)
 	var story := get_tree().get_first_node_in_group("crash_story")
 	_select("lever")
+	if on:
+		_dark(false)
 	if not on:
 		if story:
 			story.call("set_power_mode", "off")
 		if heater:
 			heater.call("set_powered", false)
 		_meki_light(true)
+		_dark(true)
 		return
 	if _fixed():
 		if story:
@@ -842,13 +857,53 @@ func _meki_light(on: bool) -> void:
 	if meki == null or not Game.state().meki_online:
 		return
 	if on:
-		var target := model.to_global(Vector3(0.2, 0.0, -0.32))
-		meki.call("hold_at", to_global(Vector3(0.42, 0.42, 0.62)), target)
+		# Up and to the right, just behind the view: never in the shot,
+		# the beam raking across the panel from where a held torch would.
+		var target := model.to_global(Vector3(0.2, -0.05, -0.36))
+		meki.call("hold_at", to_global(Vector3(0.34, 0.4, 0.86)), target)
 		meki.call("flashlight", true, target)
 	else:
 		meki.call("flashlight", false)
 		if _mode != "work":
 			meki.call("release")
+
+
+## Gana out of the shot: every mesh, particle and light of his hidden
+## while the panel view is up (and put back as they were).
+var _gana_hidden: Array = []
+
+func _hide_gana(on: bool) -> void:
+	if not on:
+		for n: Node3D in _gana_hidden:
+			if is_instance_valid(n):
+				n.visible = true
+		_gana_hidden.clear()
+		return
+	if _player == null:
+		return
+	for n: Node3D in _player.find_children("*", "VisualInstance3D", true, false):
+		if n.visible and not (n is Camera3D):
+			n.visible = false
+			_gana_hidden.append(n)
+
+
+## The view in the dark (the power cut): the ship's ambient and reflected
+## light gone from the panel camera, so only Meki's torch lights the panel.
+func _dark(on: bool) -> void:
+	if _cam == null:
+		return
+	if not on:
+		_cam.environment = null
+		return
+	var base: Environment = get_world_3d().environment
+	if base == null:
+		return
+	var env := base.duplicate() as Environment
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	env.ambient_light_color = Color(0.03, 0.034, 0.045)
+	env.ambient_light_energy = 0.12
+	env.reflected_light_source = Environment.REFLECTION_SOURCE_DISABLED
+	_cam.environment = env
 
 
 func _say_meki(line: String) -> void:

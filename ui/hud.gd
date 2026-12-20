@@ -33,8 +33,9 @@ func _ready() -> void:
 	fade.color.a = 0.0
 	entry_list.item_selected.connect(_on_entry_selected)
 	%CloseButton.pressed.connect(close_screen)
-	_thoughts = (load("res://ui/thought_box.gd") as GDScript).new()
-	add_child(_thoughts)
+	# (Gana's and Meki's lines all go through the green dialogue box now,
+	# dialogue(): the old bottom-left thought box, ui/thought_box.gd, is
+	# no longer used, the user's call, December 2026.)
 	# Navigation compass at the top (ui/nav_compass), under the fade.
 	var compass: Control = (load("res://ui/nav_compass/nav_compass.gd") as GDScript).new()
 	add_child(compass)
@@ -126,8 +127,6 @@ func dialogue() -> DialogueBox:
 func add_overlay(panel: Control) -> void:
 	_overlays.append(panel)
 	add_child(panel)
-	# Gana's thoughts stay readable on top of any panel.
-	move_child(_thoughts, -1)
 
 
 ## Gana (or Meki) thinking out loud. Lines are Strings (Gana) or
@@ -143,8 +142,36 @@ func think(lines: Array, once := "", interrupt := false, keep := false) -> void:
 		if Game.state().has_flag(once):
 			return
 		Game.state().set_flag(once)
-	_thoughts.say(lines, interrupt)
-	await _thoughts.finished
+	# Shown in the green dialogue box (dialogue()), one after another;
+	# `interrupt` drops whatever was still to come.
+	if interrupt:
+		_think_gen += 1
+		if _thinking and _dialogue and _dialogue.is_open():
+			_dialogue.close()
+			# Let the line being waited on go (its think() then stops).
+			_dialogue.dismissed.emit()
+	var gen := _think_gen
+	while _thinking or (_dialogue and _dialogue.is_open()):
+		await get_tree().process_frame
+		if gen != _think_gen:
+			return
+	_thinking = true
+	for line in lines:
+		if gen != _think_gen:
+			break
+		var who := "ganna"
+		var text := str(line)
+		if line is Array:
+			who = SPEAKER_IDS.get(String(line[0]).to_upper(), String(line[0]).to_lower())
+			text = str(line[1])
+		await dialogue().show_line(who, text, {"hold": 0.5})
+	_thinking = false
+
+
+## think()'s speakers, as the dialogue box knows them (dialogue_speakers.gd).
+const SPEAKER_IDS := {"GANA": "ganna", "MEKI": "meki", "KESTREL": "ship_computer"}
+var _thinking := false
+var _think_gen := 0
 
 
 ## Gana's and Meki's lines outside the quarters' opening (see think).
@@ -152,7 +179,7 @@ const THOUGHTS := false
 
 
 func is_thinking() -> bool:
-	return _thoughts.is_talking()
+	return _thinking
 
 
 ## Show the lounge bookshelf; `on_take` gets the id of the book picked.

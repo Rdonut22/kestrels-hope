@@ -13,9 +13,9 @@ extends Node3D
 const MODEL := "res://interactables/heater/models/heater_module.glb"
 const GLOW := preload("res://interactables/heater/heater_glow.gdshader")
 const HUM := "res://audio/wreck/emergency_buzz.wav"
-## Model units to metres (the model is 1.9 wide: about 0.61 m, which is
-## what fits between engineering's forward wall and its doorway).
-const SCALE := 0.32
+## Model units to metres (the model is 1.9 wide: about 0.72 m, what fits
+## on the corridor wall beside the panel, under the exhaust duct).
+const SCALE := 0.38
 const BACK := 0.207      # the model's back, model units behind its centre
 
 var _mats: Array[ShaderMaterial] = []

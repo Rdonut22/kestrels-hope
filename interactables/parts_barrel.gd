@@ -4,7 +4,9 @@ extends Interactable
 ## of items for the inventory until only scrap is left.
 
 ## Found in this order, a few per rummage.
-@export var contents: Array[String] = ["cap_square", "wrench", "fuse", "cap_round", "tape", "coil", "welder"]
+## (No coil: the heater's comes from the junk pile outside, the user's
+## call, December 2026.)
+@export var contents: Array[String] = ["cap_square", "wrench", "fuse", "cap_round", "tape", "welder"]
 @export var per_rummage := 2
 
 
