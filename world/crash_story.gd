@@ -38,6 +38,13 @@ var _lights := {}   # Light3D -> [energy, colour]
 ## The ceiling lights on backup power (until Meki's repaired).
 const BACKUP_AMBER := Color(1.0, 0.42, 0.08)
 const BACKUP_ENERGY := 0.22
+## The ceiling lights once the heater's panel is fixed: a little brighter
+## and warmer-white than on backup.
+const RESTORED_AMBER := Color(1.0, 0.56, 0.24)
+const RESTORED_ENERGY := 0.42
+## "backup", "off" (the heater panel's lever pulled down) or "restored".
+var power_mode := "backup"
+var _stuttering := false
 var _emergency: Array[Light3D] = []
 var _red: Array[OmniLight3D] = []
 var _damage: Node3D
@@ -54,6 +61,10 @@ var _flicker_snd: AudioStreamPlayer3D
 const FLICKER_SOUND := "res://audio/wreck/light_flicker.wav"
 
 
+func _enter_tree() -> void:
+	add_to_group("crash_story")
+
+
 func _ready() -> void:
 	_setup.call_deferred()
 
@@ -64,18 +75,23 @@ func _setup() -> void:
 	if _ship == null or not gs.has_flag("meki_down"):
 		return
 	_setup_meki()
+	# The ship stays on its backup cell until Gana fixes the heater's panel
+	# (interactables/heater/): then the lights come up a little.
+	_backup_lighting(true)
+	if gs.has_flag("heater_fixed"):
+		set_power_mode("restored")
 	if not gs.has_flag("meki_repaired"):
-		_backup_lighting(true)
 		_add_damage()
-		gs.flag_set.connect(_on_flag)
+	gs.flag_set.connect(_on_flag)
 	if not gs.has_flag("bookcase_righted"):
 		_tip_bookcase()
 	_add_letter()
+	_add_heater()
 
 
 func _on_flag(flag: String) -> void:
 	if flag == "meki_repaired":
-		_backup_lighting(false)
+		# Meki's awake (the ship stays on backup power: the heater comes next).
 		if _damage:
 			_damage.queue_free()
 
@@ -159,8 +175,54 @@ func _backup_lighting(on: bool) -> void:
 	_red.clear()
 
 
+## The ship's lights for a power state: "backup" (amber ceiling lights,
+## pulsing emergency lamps), "off" (everything dark: the heater panel's
+## lever is down) or "restored" (the heater's fixed: brighter, steady).
+func set_power_mode(mode: String) -> void:
+	power_mode = mode
+	_light_for(mode)
+
+
+func _light_for(mode: String) -> void:
+	for l: Light3D in _lights:
+		if not is_instance_valid(l):
+			continue
+		var ceiling := l.get_node_or_null("Fixture") is CeilingLight
+		var e := 0.0
+		if ceiling and mode == "backup":
+			e = BACKUP_ENERGY
+			l.light_color = BACKUP_AMBER
+		elif ceiling and mode == "restored":
+			e = RESTORED_ENERGY
+			l.light_color = RESTORED_AMBER
+		l.light_energy = e
+		if l.has_meta("base_energy"):
+			l.set("base_energy", e)
+	for l in _emergency:
+		if is_instance_valid(l):
+			l.light_energy = 0.0 if mode == "off" else (0.35 if mode == "restored" else 1.1)
+
+
+## The lights stuttering (a bad load on the circuit), then back as they
+## were. It stops as soon as the power is switched (the lever).
+func stutter(seconds := 1.2) -> void:
+	var mode := power_mode
+	var end := Time.get_ticks_msec() + int(seconds * 1000.0)
+	_stuttering = true
+	while Time.get_ticks_msec() < end and power_mode == mode:
+		_light_for("off")
+		await get_tree().create_timer(randf_range(0.03, 0.09)).timeout
+		if power_mode != mode:
+			_stuttering = false
+			return
+		_light_for(mode)
+		await get_tree().create_timer(randf_range(0.05, 0.25)).timeout
+	_stuttering = false
+	_light_for(power_mode)
+
+
 func _process(delta: float) -> void:
-	if _emergency.is_empty() and _red.is_empty():
+	if _stuttering or power_mode != "backup" or (_emergency.is_empty() and _red.is_empty()):
 		return
 	# A slow pulse, and now and then a flicker at irregular times, with its
 	# sound from the light nearest Gana.
@@ -425,3 +487,30 @@ func _add_letter() -> void:
 	# paper's height, a few millimetres up).
 	book.position = Vector3(0, -0.005, 0)
 	letter.add_child(book)
+
+
+# ---------- the heater ----------
+
+## The heater's electrical panel on the corridor face of engineering's wall,
+## left of its doorway (seen from the corridor), and the heater itself on the
+## same wall's engineering side, across the doorway (interactables/heater/).
+## (Measured, December 2026: the corridor wall is clear between the doorway
+## trim, z 2.64 at panel height, and a rib post at z 3.06; the room side
+## between the forward wall's dressing, z -1.07, and the trim, z -0.42.)
+const HEATER_PANEL_AT := Vector3(-2.30, 1.47, 2.922)
+const HEATER_UNIT_AT := Vector3(-2.60, 1.40, -0.75)
+
+func _add_heater() -> void:
+	var unit := Node3D.new()
+	unit.name = "Heater"
+	unit.set_script(load("res://interactables/heater/heater_unit.gd"))
+	unit.position = HEATER_UNIT_AT
+	unit.rotation.y = -PI / 2       # facing into engineering (-X)
+	_ship.add_child(unit)
+	var panel := Node3D.new()
+	panel.name = "HeaterPanel"
+	panel.set_script(load("res://interactables/heater/heater_panel.gd"))
+	panel.position = HEATER_PANEL_AT
+	panel.rotation.y = PI / 2        # facing into the corridor (+X)
+	panel.set("heater", unit)
+	_ship.add_child(panel)

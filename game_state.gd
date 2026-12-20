@@ -39,6 +39,7 @@ const ITEMS := {
 	"tape": {"name": "Duct tape", "desc": "Half a roll. Fixes everything, allegedly.", "shape": "tape", "color": Color(0.6, 0.62, 0.6)},
 	"wrench": {"name": "Wrench", "desc": "Heavy, reliable, slightly bent.", "shape": "wrench", "color": Color(0.55, 0.58, 0.62), "tool": true},
 	"welder": {"name": "Welding torch", "desc": "Pocket arc welder. Half a charge left.", "shape": "torch", "color": Color(0.95, 0.55, 0.15), "tool": true},
+	"ratchet": {"name": "Ratchet", "desc": "Half-inch drive, 13 mm socket already on it.", "shape": "wrench", "color": Color(0.66, 0.67, 0.68), "tool": true},
 }
 
 ## Meki is the ship's drone and its link to the ship's computer; until he's

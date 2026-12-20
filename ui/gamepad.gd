@@ -15,6 +15,7 @@ extends RefCounted
 ##   north          the discoveries panel
 ##   L3             run (boost on the bike)
 ##   right trigger  hold the cockpit throttle (flick the left stick up to push it)
+##   right bumper   grab (hold it and move the left stick: the heater panel)
 ##   d-pad          up read, down drink, left vitals, right headlight
 ##   Start          pause      Back / Select  wrist terminal
 ##   in menus       d-pad or left stick to move, south to choose, east back
@@ -38,6 +39,7 @@ const BUTTONS := {
 	"toggle_vitals": [JOY_BUTTON_DPAD_LEFT],
 	"headlight": [JOY_BUTTON_DPAD_RIGHT],
 	"wrist_terminal": [JOY_BUTTON_BACK],
+	"grab": [JOY_BUTTON_RIGHT_SHOULDER],
 	"ui_cancel": [JOY_BUTTON_START, JOY_BUTTON_B],
 	"ui_accept": [JOY_BUTTON_A],
 	"ui_up": [JOY_BUTTON_DPAD_UP],
@@ -162,6 +164,10 @@ static func button_name(b: int) -> String:
 			return "+" if pad.contains("nintendo") else "Start"
 		JOY_BUTTON_BACK:
 			return "−" if pad.contains("nintendo") else "Back"
+		JOY_BUTTON_RIGHT_SHOULDER:
+			if pad.contains("playstation") or pad.contains("ps4") or pad.contains("ps5") or pad.contains("dualsense") or pad.contains("dualshock") or pad.contains("sony"):
+				return "R1"
+			return "R" if pad.contains("nintendo") else "RB"
 		JOY_BUTTON_DPAD_UP:
 			return "↑"
 		JOY_BUTTON_DPAD_DOWN:

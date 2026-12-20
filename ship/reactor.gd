@@ -5,6 +5,7 @@ extends Node3D
 
 var _glass: Array[StandardMaterial3D] = []
 var _light: OmniLight3D
+var _story: Node
 
 
 func _ready() -> void:
@@ -28,6 +29,12 @@ func _process(_delta: float) -> void:
 	var t := Time.get_ticks_msec() * 0.001
 	var gs := Game.state()
 	var level := 1.0 if gs.power_restored else (0.5 if gs.meki_online else 0.3)
+	# Dark while the heater panel's lever has the backup power cut
+	# (world/crash_story.gd, interactables/heater/heater_panel.gd).
+	if _story == null:
+		_story = get_tree().get_first_node_in_group("crash_story")
+	if _story and _story.get("power_mode") == "off":
+		level = 0.0
 	var pulse := (0.75 + 0.25 * sin(t * 2.2)) * level
 	for m in _glass:
 		m.emission_energy_multiplier = 2.2 * pulse

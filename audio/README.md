@@ -73,3 +73,16 @@ and encoded with ffmpeg.
     https://freesound.org/s/761567
   - `shiver_3`: "Chattering Teeth" by danlucaz (teeth chattering; he asks
     for credit, though CC0 doesn't require it), https://freesound.org/s/517676
+
+## The heater panel (user-supplied)
+
+Played by interactables/heater/heater_panel.gd, all from files the user gave:
+
+- `heater/lever_clunk.wav`: the main power lever going down or up, cut at the
+  clunk (2.2 s, 1.1 s long) from the user's "Big switch sound effect".
+- `heater/machine_struggle.wav`: the circuit fighting and the meter
+  struggling (a shock, or power on with loose terminals); the user's
+  "FF_FM_foley_mechanical_electrical_machine_scan_power" as given.
+- `heater/shock_zap.wav`: Gana getting shocked; the first 1.1 s of the user's
+  "Original Electric Shock Sound Effect ZAP SFX" (a ~52 kbps mp3 with a short
+  fade-out). It came from a YouTube Short, so check its licence before release.

@@ -31,6 +31,9 @@ var _arm: Node3D
 var _trail: Array[Vector3] = []
 var _trail_timer := 0.0
 var _blocked := 0.0
+var _flash: SpotLight3D
+var _flash_tween: Tween
+var _flash_target := Vector3.INF
 
 
 func _enter_tree() -> void:
@@ -243,6 +246,52 @@ static func _yaw_to(dir: Vector3) -> float:
 	return atan2(-dir.z, dir.x)
 
 
+## His flashlight, from his lens: a cool white spot with soft shadows, for
+## when the ship's power is cut (the heater panel, interactables/heater/).
+## Aimed at `target` if given, else where Gana is looking.
+func flashlight(on: bool, target := Vector3.INF) -> void:
+	_flash_target = target
+	if on and _flash == null:
+		_flash = SpotLight3D.new()
+		_flash.name = "Flashlight"
+		_flash.light_color = Color(0.92, 0.96, 1.0)
+		_flash.spot_range = 7.0
+		_flash.spot_angle = 26.0
+		_flash.spot_angle_attenuation = 1.6
+		_flash.spot_attenuation = 0.9
+		_flash.shadow_enabled = true
+		_flash.shadow_blur = 1.5
+		_flash.light_specular = 0.7
+		_flash.light_energy = 0.0
+		add_child(_flash)
+		_flash.position = Vector3(0, 0.02, 0)
+	if _flash == null:
+		return
+	if _flash_tween:
+		_flash_tween.kill()
+	_flash_tween = create_tween()
+	if on:
+		_flash.visible = true
+		_play("res://audio/sfx/click.ogg")
+		# A flicker as it catches, then steady.
+		for e in [1.6, 0.2, 1.2, 0.5, 2.4]:
+			_flash_tween.tween_property(_flash, "light_energy", e, 0.05)
+	else:
+		_flash_tween.tween_property(_flash, "light_energy", 0.0, 0.25)
+		_flash_tween.tween_callback(func() -> void: _flash.visible = false)
+
+
+func _aim_flashlight() -> void:
+	if _flash == null or not _flash.visible:
+		return
+	var aim := _flash_target
+	if aim == Vector3.INF and _player:
+		var pivot: Node3D = _player.get_node("CameraPivot")
+		aim = _player.global_position + Vector3(0, 1.0, 0) - pivot.global_transform.basis.z * 4.0
+	if aim != Vector3.INF and _flash.global_position.distance_to(aim) > 0.05:
+		_flash.look_at(aim)
+
+
 ## His telescoping jack arm (characters/meki/jack_arm.gd).
 func jack_arm() -> Node3D:
 	return _arm
@@ -260,6 +309,7 @@ func _add_talk() -> void:
 
 
 func _physics_process(delta: float) -> void:
+	_aim_flashlight()
 	if dead or _docked:
 		return
 	if not _player:

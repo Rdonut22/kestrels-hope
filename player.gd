@@ -86,6 +86,11 @@ func _ready() -> void:
 	_add_key("read", KEY_R)
 	_add_key("brake", KEY_B)
 	_add_key("headlight", KEY_L)
+	# Grab (hold, then move: the heater panel): G or the right mouse button.
+	_add_key("grab", KEY_G)
+	var rmb := InputEventMouseButton.new()
+	rmb.button_index = MOUSE_BUTTON_RIGHT
+	InputMap.action_add_event("grab", rmb)
 	Gamepad.bind_all()   # controller buttons and sticks (ui/gamepad.gd)
 	spring_arm.add_excluded_object(get_rid())
 	spring_arm.collision_mask |= CAMERA_LAYER
