@@ -6,17 +6,18 @@ extends Control
 ## game, with the terminal UI (terminal_ui.gd) on its display.
 ##
 ## Registered with the HUD as an overlay, so the player is frozen and the
-## compass hides while it's open. Keys: arrows/WASD select, E/Enter open,
-## Esc/Backspace back (closes from the home screen), H home, Tab close.
-## The mouse works on the screen itself (hover selects, click opens).
+## compass hides while it's open. Keys: left/right (A/D) change tab, up/down
+## (W/S) move through the inventory, E/Enter open a tab or equip, X drop,
+## Esc/Backspace back to the tabs (and from there, close), H the tabs, Tab
+## close. The mouse works on the screen itself (click a tab, hover an item).
 ## Reopening shows the section that was open last.
 ##
 ## Available from the start of the game; single sections can wait on an
 ## objective (TerminalUI.SECTION_UNLOCKS). DISCOVERIES opens as a flat
 ## panel over the game (ui/discoveries/discoveries_panel.gd) instead of
 ## on the little screen; J (or clicking the HUD's objective badge) opens it
-## straight on an objective. There, Esc or Backspace goes back to the home
-## screen, and Tab closes the terminal.
+## straight on an objective. There, Esc or Backspace goes back to the
+## tabs, and Tab closes the terminal.
 
 const ACTION := "wrist_terminal"
 const DISCOVERIES_ACTION := "discoveries"
@@ -24,7 +25,7 @@ const UI_SIZE := Vector2i(1280, 800)
 
 var ui: TerminalUI
 var terminal: WristTerminal
-## Section to reopen next time (-1 = home).
+## Section to reopen next time (-1 = on the tabs).
 var last_section := -1
 
 var _ui_vp: SubViewport
@@ -60,7 +61,7 @@ func _ready() -> void:
 		var hud := _hud_node()
 		if hud:
 			hud.show_message("Not available yet", 1.5))
-	# A new objective lights the DISCOVERIES tile until it's opened.
+	# A new objective lights the DISCOVERIES tab until it's opened.
 	Game.state().objective_added.connect(func(_id: String) -> void: set_unread("discoveries"))
 
 
@@ -286,6 +287,9 @@ func _input(event: InputEvent) -> void:
 			close()
 	elif _key(event, KEY_H):
 		ui.home()
+	elif _key(event, KEY_X):
+		if not event.is_echo():
+			ui.drop()
 	elif event.is_action("ui_accept") or event.is_action("interact"):
 		ui.activate()
 	elif event.is_action("ui_left") or event.is_action("move_left"):
@@ -330,6 +334,10 @@ func _gui_input(event: InputEvent) -> void:
 		elif event.button_index == MOUSE_BUTTON_RIGHT:
 			if not ui.back():
 				close()
+		elif event.button_index == MOUSE_BUTTON_WHEEL_UP and ui.section >= 0:
+			_move(Vector2i(0, -1))
+		elif event.button_index == MOUSE_BUTTON_WHEEL_DOWN:
+			_move(Vector2i(0, 1))
 	accept_event()
 
 

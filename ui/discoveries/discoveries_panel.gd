@@ -2,7 +2,7 @@ class_name DiscoveriesPanel
 extends Control
 
 ## DISCOVERIES: the wrist terminal's objectives section (opened from the
-## G-07 home screen, or straight to an objective from the HUD badge / J).
+## G-07 tab, or straight to an objective from the HUD badge / J).
 ## Built from the approved design's own art (ui/discoveries/art, cut from
 ## the mockup by tools/make_discoveries_art.py) and laid out at the
 ## mockup's pixel positions (MOCKUP, 1608 x 978), scaled to the screen:
@@ -17,7 +17,7 @@ extends Control
 ##
 ## Keys: W/S or Up/Down select, A/D or Left/Right switch category, E/Enter
 ## track or untrack, F make it the HUD's focus, Esc / Backspace back to the
-## terminal's home screen (Tab closes the terminal). The mouse works on everything.
+## terminal's tabs (Tab closes the terminal). The mouse works on everything.
 
 signal back_requested
 signal close_requested

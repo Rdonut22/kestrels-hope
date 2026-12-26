@@ -54,7 +54,7 @@ The wrist terminal is available from the start. To keep a section locked until a
 | `ui/discoveries/objective_hud.gd` | The notification, the persistent badge (click it or press J) and the vitals highlight. |
 | `ui/discoveries/discoveries_style.gd` | The shared palette, fonts and plate helpers. |
 | `ui/discoveries/art/` | Art cut from the approved Discoveries design by `tools/make_discoveries_art.py`, with the placeholder text painted out. The compass markers are SVGs from the first asset pack. |
-| `ui/wrist_ui/art/` | The wrist terminal home screen's art, cut from its approved design by `tools/make_terminal_art.py`. |
+| `ui/wrist_ui/art/` | The wrist terminal's tab icons, cut from its first approved design by `tools/make_terminal_art.py` (the frame, tiles and footer beside them belong to that older home screen and aren't used now). |
 | `ui/fonts/barlow-condensed-*.woff2` | Barlow Condensed (OFL; the licence is next to it), the designs' lettering. |
 | `ui/nav_compass/nav_compass.gd` | Draws markers for tracked objectives that have a destination. |
 | `tools/discoveries_playtest.gd` | The automated test. |

@@ -102,7 +102,7 @@ Each prints `PASS ...` / `FAIL ...` lines and ends with `FAILS: n`.
   (`ui/nav_compass`): headings, cardinal letters, waypoint bearing and range,
   hiding behind menus. Saves screenshots to its output folder.
 - `wrist_ui_playtest.gd`: Gana's wrist computer (Tab, `ui/wrist_ui`): opening on
-  the G-07 model, home-screen navigation by keys and mouse, Back/Home,
+  the G-07 model, the tabs by keys and mouse, the inventory, Back/Home,
   reopening the last section, unread markers. Saves screenshots.
 
 ## Other tools
@@ -116,6 +116,12 @@ Each prints `PASS ...` / `FAIL ...` lines and ends with `FAILS: n`.
   comparisons of visual changes.
 - `cloud_bench.gd`: cloud rendering benchmark.
 - `make_intro.gd`, `make_menu.gd`: build the intro and title scenes.
+- `make_g07_kit.gd`: makes the wrist terminal's screen parts (`ui/wrist_ui/g07`)
+  from the unzipped G-07 asset pack. Headless, no window:
+  `godot --headless --path . -s tools/make_g07_kit.gd -- <folder>`
+- `make_g07_items.gd`: cuts the sheet of amber tools and parts into the wrist
+  terminal's item pictures (`item_<id>.png`, `item_<id>_icon.png`). Headless:
+  `godot --headless --path . -s tools/make_g07_items.gd -- <sheet>`
 - `flightdeck_check.gd`: **obsolete**, written for the raised flight deck,
   which no longer exists (the cockpit is now at deck level in the nose).
   Not part of `check.sh`.
