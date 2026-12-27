@@ -63,7 +63,7 @@ const OPEN := Rect2(625.5, 742, 300, 75)
 const AMBER := Color("#ffaa45")
 const AMBER_HI := Color("#ffc25d")
 const AMBER_LINE := Color("#c17532")
-const INK := Color("#763c0e")
+const INK := Color("#1c0c02")
 
 ## The chosen tab.
 var selected := 0

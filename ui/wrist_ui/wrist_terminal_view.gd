@@ -22,6 +22,8 @@ extends Control
 const ACTION := "wrist_terminal"
 const DISCOVERIES_ACTION := "discoveries"
 const UI_SIZE := Vector2i(1280, 800)
+## Render layer the display is also on, for the screen's own camera.
+const SCREEN_LAYER := 20
 
 var ui: TerminalUI
 var terminal: WristTerminal
@@ -31,6 +33,9 @@ var last_section := -1
 var _ui_vp: SubViewport
 var _view_vp: SubViewport
 var _cam: Camera3D
+## The lit screen on its own, over the close-up (see _build_screen_layer).
+var _screen_vp: SubViewport
+var _screen_cam: Camera3D
 var _hud: Node
 var _panel: DiscoveriesPanel
 var _pending_objective := ""
@@ -122,7 +127,33 @@ func _build_view() -> void:
 	_cam.near = 0.01
 	_cam.far = 5.0
 	_view_vp.add_child(_cam)
+	_build_screen_layer()
 	_frame_camera.call_deferred()
+
+
+## The display again, by itself, from the same place with plain colours: the
+## close-up's AgX is right for the metal but turns a bright amber tan.
+func _build_screen_layer() -> void:
+	var box := SubViewportContainer.new()
+	box.name = "Screen"
+	box.stretch = true
+	box.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(box)
+	_screen_vp = SubViewport.new()
+	_screen_vp.world_3d = _view_vp.find_world_3d()
+	_screen_vp.transparent_bg = true
+	_screen_vp.render_target_update_mode = SubViewport.UPDATE_DISABLED
+	box.add_child(_screen_vp)
+	_screen_cam = Camera3D.new()
+	_screen_cam.fov = _cam.fov
+	_screen_cam.near = _cam.near
+	_screen_cam.far = _cam.far
+	_screen_cam.cull_mask = 1 << (SCREEN_LAYER - 1)
+	_screen_cam.environment = Environment.new()
+	_screen_cam.environment.background_mode = Environment.BG_CLEAR_COLOR
+	_screen_cam.environment.tonemap_mode = Environment.TONE_MAPPER_LINEAR
+	_screen_vp.add_child(_screen_cam)
 
 
 ## Look straight down at the display from just in front, screen "up"
@@ -138,10 +169,12 @@ func _frame_camera() -> void:
 	var dist := 0.215
 	_cam.global_position = c + up * dist - top * dist * 0.16
 	_cam.look_at(c, top)
-	var mat := StandardMaterial3D.new()
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	mat.albedo_texture = _ui_vp.get_texture()
-	mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	_screen_cam.global_transform = _cam.global_transform
+	var mat := ShaderMaterial.new()
+	mat.shader = preload("res://ui/wrist_ui/amber_crt.gdshader")
+	mat.set_shader_parameter("screen_tex", _ui_vp.get_texture())
+	mat.set_shader_parameter("screen_px", Vector2(UI_SIZE))
+	disp.set_layer_mask_value(SCREEN_LAYER, true)
 	disp.material_override = mat
 
 
@@ -205,6 +238,7 @@ func _on_section_opened(i: int) -> void:
 	_pending_objective = ""
 	# The flat panel replaces the close-up of the device.
 	$View.visible = false
+	$Screen.visible = false
 	$Dim.visible = false
 
 
@@ -212,6 +246,7 @@ func _hide_discoveries() -> void:
 	if _panel:
 		_panel.visible = false
 	$View.visible = true
+	$Screen.visible = true
 	$Dim.visible = true
 
 
@@ -221,6 +256,7 @@ func open() -> void:
 	visible = true
 	_ui_vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 	_view_vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	_screen_vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 	if last_section >= 0:
 		ui.open_section(last_section)
 	else:
@@ -240,6 +276,7 @@ func close() -> void:
 		m.raise_terminal(false, 0.5)
 	_ui_vp.render_target_update_mode = SubViewport.UPDATE_DISABLED
 	_view_vp.render_target_update_mode = SubViewport.UPDATE_DISABLED
+	_screen_vp.render_target_update_mode = SubViewport.UPDATE_DISABLED
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
 
