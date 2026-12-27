@@ -116,9 +116,9 @@ func _run() -> void:
 	gs.items.clear()
 	_check(view.ui.carried().is_empty(), "nothing carried: the inventory is empty")
 	await _shot("02_inventory_empty")
-	for id in ["fuse", "wrench", "fuse", "tape"]:
+	for id in ["fuse", "ratchet", "fuse", "tape"]:
 		gs.items.append(id)
-	_check(view.ui.carried() == [["fuse", 2], ["wrench", 1], ["tape", 1]], "items are listed once each, with how many")
+	_check(view.ui.carried() == [["fuse", 2], ["ratchet", 1], ["tape", 1]], "items are listed once each, with how many")
 	await _key(KEY_DOWN)
 	_check(view.ui.section == 3 and view.ui.item_index == 0, "Down goes into the inventory, on its first item")
 	await _key(KEY_S)

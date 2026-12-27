@@ -30,17 +30,18 @@ signal pantry_changed
 
 ## Everything that can be carried. Tools aren't used up by repairs.
 const ITEMS := {
-	"cap_round": {"name": "Round capacitor", "desc": "Thumb-sized barrel cap. 220 microfarad, looks unused.",
-		"shape": "round", "color": Color(0.3, 0.5, 0.85)},
-	"cap_square": {"name": "Square capacitor", "desc": "A boxy cap pulled out of some old console.",
-		"shape": "square", "color": Color(0.85, 0.62, 0.22)},
+	"module": {"name": "Control module", "desc": "Drone-sized control board. Looks unused.",
+		"shape": "module", "color": Color(0.85, 0.62, 0.22)},
 	"fuse": {"name": "Glass fuse", "desc": "Ten amp. Still good.", "shape": "fuse", "color": Color(0.75, 0.85, 0.9)},
 	"coil": {"name": "Copper coil", "desc": "A tidy spool of copper winding.", "shape": "coil", "color": Color(0.8, 0.45, 0.2)},
 	"tape": {"name": "Duct tape", "desc": "Half a roll. Fixes everything, allegedly.", "shape": "tape", "color": Color(0.6, 0.62, 0.6)},
-	"wrench": {"name": "Wrench", "desc": "Heavy, reliable, slightly bent.", "shape": "wrench", "color": Color(0.55, 0.58, 0.62), "tool": true},
 	"welder": {"name": "Welding torch", "desc": "Pocket arc welder. Half a charge left.", "shape": "torch", "color": Color(0.95, 0.55, 0.15), "tool": true},
 	"ratchet": {"name": "Ratchet", "desc": "Half-inch drive, 13 mm socket already on it.", "shape": "wrench", "color": Color(0.66, 0.67, 0.68), "tool": true},
 }
+## Items that no longer exist, for saves from before (December 2026): what
+## each has become, "" for nothing. The module took over Meki's repair from
+## the round capacitor.
+const OLD_ITEMS := {"cap_round": "module", "cap_square": "", "wrench": ""}
 
 ## Meki is the ship's drone and its link to the ship's computer; until he's
 ## repaired the ship runs on emergency power.
@@ -544,8 +545,10 @@ func load_game(path := "") -> bool:
 	reset()
 	meki_online = data.get("meki_online", false)
 	power_restored = data.get("power_restored", false)
-	for id in data.get("items", []):
-		items.append(String(id))
+	for saved in data.get("items", []):
+		var id: String = OLD_ITEMS.get(String(saved), String(saved))
+		if id != "":
+			items.append(id)
 	hale_file = data.get("hale_file", 0.0)
 	day = int(data.get("day", 1))
 	play_time = float(data.get("play_time", 0.0))

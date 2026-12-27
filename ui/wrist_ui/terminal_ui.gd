@@ -603,23 +603,6 @@ func _draw_item(shape: String, at: Vector2, s: float) -> void:
 	var mid := Color("#d98d33")
 	var tilt := deg_to_rad(-38.0)
 	match shape:
-		"round":
-			var x := Transform2D(tilt + PI * 0.5, Vector2(s, s), 0.0, at)
-			for k in [-1, 1]:
-				_seg(x, Vector2(22 * k, 70), Vector2(22 * k, 128), 7, AMBER_HI, s)
-			_barrel(x, Rect2(-52, -100, 104, 170), 18, s)
-			_piece(x, _box(-50, -78, 20, 140), dark)
-			_seg(x, Vector2(-52, -76), Vector2(52, -76), 4, dark, s)
-		"square":
-			var x := Transform2D(deg_to_rad(-10.0), Vector2(s, s), 0.0, at)
-			for k in [-1, 0, 1]:
-				_seg(x, Vector2(50 * k, 60), Vector2(50 * k, 115), 8, AMBER_HI, s)
-			_piece(x, PackedVector2Array([Vector2(-95, -70), Vector2(-65, -100), Vector2(115, -100), Vector2(90, -70)]), AMBER_HI)
-			_piece(x, PackedVector2Array([Vector2(90, -70), Vector2(115, -100), Vector2(115, 38), Vector2(90, 66)]), dark)
-			_piece(x, _box(-95, -70, 185, 136), mid)
-			_outline(x, _box(-95, -70, 185, 136), s)
-			if not small:
-				_outline(x, _box(-70, -44, 135, 84), s)
 		"fuse":
 			var x := Transform2D(tilt, Vector2(s, s), 0.0, at)
 			_piece(x, _box(-85, -30, 170, 60), Color(AMBER, 0.22))

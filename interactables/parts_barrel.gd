@@ -6,7 +6,7 @@ extends Interactable
 ## Found in this order, a few per rummage.
 ## (No coil: the heater's comes from the junk pile outside, the user's
 ## call, December 2026.)
-@export var contents: Array[String] = ["cap_square", "wrench", "fuse", "cap_round", "tape", "welder"]
+@export var contents: Array[String] = ["fuse", "module", "tape", "welder"]
 @export var per_rummage := 2
 
 

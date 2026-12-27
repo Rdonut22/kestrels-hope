@@ -27,50 +27,18 @@ var _sfx: AudioStreamPlayer
 var _font: Font = load("res://ui/fonts/Dena.otf")
 
 
-## Draws a little picture of an item from its "shape".
+## An item's picture, the same one the wrist terminal shows.
 class ItemIcon extends Control:
 	var id := ""
 
 	func _draw() -> void:
-		var info: Dictionary = Game.state().item(id)
-		if info.is_empty():
+		var small := size.x < 60.0
+		var path := "res://ui/wrist_ui/g07/item_%s%s.png" % [id, "_icon" if small else ""]
+		if id == "" or not ResourceLoader.exists(path):
 			return
-		var c: Color = info.color
-		var s := size
-		var m := s / 2.0
-		var r := minf(s.x, s.y) * 0.32
-		match info.shape:
-			"round":
-				draw_rect(Rect2(m.x - r * 0.6, m.y - r, r * 1.2, r * 2.0), c)
-				draw_circle(Vector2(m.x, m.y - r), r * 0.6, c.lightened(0.25))
-				draw_rect(Rect2(m.x - r * 0.6, m.y - r * 0.2, r * 0.25, r * 1.1), Color(0.95, 0.95, 0.9))
-				draw_line(Vector2(m.x - r * 0.3, m.y + r), Vector2(m.x - r * 0.3, m.y + r * 1.5), Color.SILVER, 3)
-				draw_line(Vector2(m.x + r * 0.3, m.y + r), Vector2(m.x + r * 0.3, m.y + r * 1.5), Color.SILVER, 3)
-			"square":
-				draw_rect(Rect2(m.x - r, m.y - r * 0.8, r * 2.0, r * 1.6), c)
-				draw_rect(Rect2(m.x - r, m.y - r * 0.8, r * 2.0, r * 0.35), c.darkened(0.3))
-				for k in 3:
-					draw_line(Vector2(m.x - r * 0.6 + k * r * 0.6, m.y + r * 0.8), Vector2(m.x - r * 0.6 + k * r * 0.6, m.y + r * 1.3), Color.SILVER, 3)
-			"fuse":
-				draw_rect(Rect2(m.x - r * 1.2, m.y - r * 0.35, r * 2.4, r * 0.7), c, false, 3)
-				draw_rect(Rect2(m.x - r * 1.5, m.y - r * 0.4, r * 0.4, r * 0.8), Color.SILVER)
-				draw_rect(Rect2(m.x + r * 1.1, m.y - r * 0.4, r * 0.4, r * 0.8), Color.SILVER)
-				draw_line(Vector2(m.x - r * 1.1, m.y), Vector2(m.x + r * 1.1, m.y), Color(0.6, 0.6, 0.6), 2)
-			"coil":
-				for k in 5:
-					draw_arc(Vector2(m.x - r + k * r * 0.5, m.y), r * 0.55, 0, TAU, 24, c, 4)
-			"tape":
-				draw_arc(m, r, 0, TAU, 32, c, r * 0.55)
-				draw_arc(m, r * 0.45, 0, TAU, 32, c.darkened(0.4), 3)
-			"wrench":
-				draw_line(m + Vector2(-r, r), m + Vector2(r * 0.6, -r * 0.6), c, r * 0.45)
-				draw_arc(m + Vector2(r * 0.8, -r * 0.8), r * 0.45, -2.4, 2.0, 16, c, r * 0.3)
-			"torch":
-				draw_rect(Rect2(m.x - r * 1.2, m.y - r * 0.3, r * 1.5, r * 0.6), Color(0.35, 0.36, 0.38))
-				draw_rect(Rect2(m.x + r * 0.3, m.y - r * 0.15, r * 0.6, r * 0.3), Color.SILVER)
-				draw_circle(m + Vector2(r * 1.15, 0), r * 0.22, c)
-				draw_circle(m + Vector2(r * 1.15, 0), r * 0.1, Color(1, 0.95, 0.7))
-				draw_rect(Rect2(m.x - r * 1.0, m.y - r * 0.3, r * 0.3, r * 0.6), c.darkened(0.2))
+		var tex: Texture2D = load(path)
+		var s := tex.get_size() * minf(size.x / tex.get_width(), size.y / tex.get_height())
+		draw_texture_rect(tex, Rect2((size - s) * 0.5, s), false)
 
 
 func _ready() -> void:
