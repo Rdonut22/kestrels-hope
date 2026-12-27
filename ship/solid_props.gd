@@ -68,5 +68,17 @@ func _ready() -> void:
 func _shape(mesh: Mesh, mode: String) -> Shape3D:
 	var key := [mesh, mode]
 	if not _shapes.has(key):
-		_shapes[key] = mesh.create_trimesh_shape() if mode == "trimesh" else mesh.create_convex_shape(true, true)
+		_shapes[key] = mesh.create_trimesh_shape() if mode == "trimesh" else _convex(mesh)
 	return _shapes[key]
+
+
+## Simplifying a wrapper takes ~30 ms a piece (seconds, for the couch), so
+## only those with too many corners for the physics are simplified.
+const MAX_CORNERS := 128
+
+
+func _convex(mesh: Mesh) -> Shape3D:
+	var shape := mesh.create_convex_shape(true, false)
+	if shape and shape.points.size() > MAX_CORNERS:
+		return mesh.create_convex_shape(true, true)
+	return shape

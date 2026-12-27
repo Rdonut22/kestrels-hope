@@ -166,6 +166,8 @@ func _camera_blockers() -> void:
 			break
 	if ship == null:
 		return
+	var to_ship := (ship as Node3D).global_transform.affine_inverse()
+	var shapes := {}   # [mesh, its scale and mirroring] -> shape
 	for mi: MeshInstance3D in ship.find_children("*", "MeshInstance3D", true, false):
 		if mi.mesh == null or mi.transparency > 0.0:
 			continue
@@ -175,25 +177,88 @@ func _camera_blockers() -> void:
 			continue
 		if mi.get_aabb().size.length() * absf(mi.global_basis.get_scale().x) < 0.25:
 			continue
-		var faces := mi.mesh.get_faces()
-		if faces.is_empty():
-			continue
 		# In the ship's frame, unscaled (physics mishandles mirrored or
-		# scaled concave shapes: the right cockpit wall is a mirror).
-		var xf: Transform3D = (ship as Node3D).global_transform.affine_inverse() * mi.global_transform
-		for i in faces.size():
-			faces[i] = xf * faces[i]
+		# scaled concave shapes: the right cockpit wall is a mirror). The
+		# scale is baked into the shape and the body only turned and placed,
+		# so pieces alike (the ceiling panels) share one shape.
+		var xf: Transform3D = to_ship * mi.global_transform
+		var turn := xf.basis.orthonormalized()
+		if turn.determinant() < 0.0:
+			turn = Basis(-turn.x, -turn.y, -turn.z)
+		var stretch := turn.inverse() * xf.basis
+		var key := [mi.mesh, stretch.x.snappedf(0.0001), stretch.y.snappedf(0.0001), stretch.z.snappedf(0.0001)]
+		if not shapes.has(key):
+			var faces := _blocker_faces(mi.mesh, xf.basis.get_scale().abs())
+			var made: ConcavePolygonShape3D = null
+			if not faces.is_empty():
+				made = ConcavePolygonShape3D.new()
+				made.backface_collision = true
+				made.set_faces(Transform3D(stretch, Vector3.ZERO) * faces)
+			shapes[key] = made
+		if shapes[key] == null:
+			continue
 		var body := StaticBody3D.new()
 		body.name = "CameraBlocker"
 		body.collision_layer = CAMERA_LAYER
 		body.collision_mask = 0
+		body.transform = Transform3D(turn, xf.origin)
 		var cs := CollisionShape3D.new()
-		var shape := ConcavePolygonShape3D.new()
-		shape.backface_collision = true
-		shape.set_faces(faces)
-		cs.shape = shape
+		cs.shape = shapes[key]
 		body.add_child(cs)
 		ship.add_child(body)
+
+
+## Meshes with more triangles than this block the camera with one of their
+## own distance versions (LODs), the simplest that stays within
+## BLOCKER_ERROR metres of the full surface. Every triangle counts at load:
+## the ceiling panels alone (400,000 each) once froze it for 30 seconds.
+const BLOCKER_TRIANGLES := 5000
+const BLOCKER_ERROR := 0.03
+
+
+## The triangles that stand in for `mesh` (drawn at `size` scale) as a
+## camera blocker.
+func _blocker_faces(mesh: Mesh, size: Vector3) -> PackedVector3Array:
+	var am := mesh as ArrayMesh
+	if am == null:
+		return mesh.get_faces()
+	var count := 0
+	for s in am.get_surface_count():
+		count += maxi(am.surface_get_array_index_len(s), am.surface_get_array_len(s)) / 3
+	if count <= BLOCKER_TRIANGLES:
+		return mesh.get_faces()
+	var out := PackedVector3Array()
+	for s in am.get_surface_count():
+		if am.surface_get_primitive_type(s) != Mesh.PRIMITIVE_TRIANGLES:
+			continue
+		var data := RenderingServer.mesh_get_surface(am.get_rid(), s)
+		var best := PackedByteArray()
+		var best_error := -1.0
+		for lod: Dictionary in data.get("lods", []):
+			var error := float(lod["edge_length"]) * maxf(size.x, maxf(size.y, size.z))
+			if error <= BLOCKER_ERROR and error > best_error:
+				best = lod["index_data"]
+				best_error = error
+		var arrays := am.surface_get_arrays(s)
+		var verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+		var idx := PackedInt32Array()
+		if best.is_empty():
+			if arrays[Mesh.ARRAY_INDEX] != null:
+				idx = arrays[Mesh.ARRAY_INDEX]
+			if idx.is_empty():
+				out.append_array(verts)
+				continue
+		elif verts.size() <= 65536:   # stored as 16-bit
+			idx.resize(best.size() / 2)
+			for i in idx.size():
+				idx[i] = best.decode_u16(i * 2)
+		else:
+			idx = best.to_int32_array()
+		var from := out.size()
+		out.resize(from + idx.size())
+		for i in idx.size():
+			out[from + i] = verts[idx[i]]
+	return out
 
 
 func _apply_save(spawn: Dictionary) -> void:
