@@ -2,8 +2,9 @@ extends Control
 
 ## Power reroute puzzle in engineering, played close up on the ship's
 ## routing board (interactables/routing/routing_board.gd): lengths of real
-## cable on toothed gears. Turn the sections so power from backup cell B
-## reaches all three outputs, around the cracked main cell. A section only
+## cable on toothed gears. It starts as the fire left it, every output wired
+## to the burnt-out main cell A and backup cell B switched out. Turn the
+## sections so power from cell B reaches all three outputs, around cell A. A section only
 ## carries power while it's seated, its shoes against the terminals; live
 ## ones arc as they make and break. Emits solved once every output is lit.
 ##
@@ -35,11 +36,20 @@ const OUTPUTS := [[0, "LIGHTS + LIFE SUPPORT"], [2, "GALLEY + LOUNGE"], [3, "COC
 ## The solved layout, row by row (bit masks); -1 marks dead cells over the
 ## cracked main cell.
 const SOLUTION := [
-	[E | W, S | E, W | E, W | E, W | E, W | E],
+	[E | W, S | E, W | E, W | E, W | E, N | E | W],
 	[W | E, W | N | S, -1, -1, -1, S | W],
-	[N | E, N | E, W | E, W | S | E, W | E, W | E],
-	[E | S, N | W, N | S, N | E, W | E, W | E],
+	[N | E, N | E, W | E, W | S | E, W | S | E, W | E],
+	[E | S, N | W, N | S, N | E, N | E | W, W | E],
 ]
+## How it starts, where that matters: each output's way back to cell A (the
+## top one by its right end, the others by its underside), and cell B's
+## first section turned away. The rest are scrambled.
+const START := {
+	Vector2i(5, 0): N | E | S, Vector2i(5, 1): N | W,
+	Vector2i(5, 2): E | W, Vector2i(4, 2): N | E | S,
+	Vector2i(5, 3): E | W, Vector2i(4, 3): N | E | S,
+	Vector2i(1, 1): N | E | S, Vector2i(0, 1): N | S,
+}
 
 ## Quarter turns a second under the key, and how much quicker the spring
 ## snaps the roller into its notch over the last of the turn.
@@ -258,8 +268,8 @@ func _on_board(at: Vector2) -> Vector2:
 
 # ----------------------------------------------------------- the puzzle ---
 
-# Turn every section away from its solved position (fixed seed, so the
-# puzzle is the same every time).
+# Lay the board out as it starts: START, and every other section turned away
+# from its solved position (fixed seed, so it's the same every time).
 func _scramble() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 4023
@@ -269,7 +279,11 @@ func _scramble() -> void:
 			if m <= 0:
 				continue
 			var p := Vector2i(c, r)
-			_goal[p] = RoutingBoard.turns_to(RoutingBoard.type_of(m), m) + rng.randi_range(1, 3)
+			var type := RoutingBoard.type_of(m)
+			var off := rng.randi_range(1, 3)
+			if type == E | W:
+				off = 1   # half a turn would leave a straight one solved
+			_goal[p] = RoutingBoard.turns_to(type, START[p]) if START.has(p) else RoutingBoard.turns_to(type, m) + off
 			_turn[p] = float(_goal[p])
 			_seated[p] = true
 			_board.set_turn(p, _turn[p])
@@ -296,6 +310,8 @@ func _flow(moved := NONE) -> void:
 			var p: Vector2i = todo.pop_back()
 			for d: Array in STEPS:
 				var q: Vector2i = p + d[1]
+				if _mask(p) & d[0] and _is_cell_a(q):
+					live["cell a %s %s" % [p, d[0]]] = _board.contact_point(p, d[0])   # it arcs, no more
 				if not (_mask(p) & d[0]) or not (_mask(q) & d[2]):
 					continue
 				live[[mini(p.x, q.x), mini(p.y, q.y), d[0] & (E | W) != 0]] = _board.contact_point(p, d[0])
@@ -318,6 +334,10 @@ func _flow(moved := NONE) -> void:
 			if not live.has(k):
 				_arc(_live[k], moved)
 	_live = live
+
+
+func _is_cell_a(p: Vector2i) -> bool:
+	return p.x >= 0 and p.y >= 0 and p.x < COLS and p.y < ROWS and SOLUTION[p.y][p.x] < 0
 
 
 func _all_lit() -> bool:

@@ -126,6 +126,12 @@ func _clear() -> void:
 func build(layout: Array, source_row: int, outputs: Array) -> void:
 	_make_materials()
 	_grid = Vector2i((layout[0] as Array).size(), layout.size())
+	var dead := _dead_rect(layout)
+	if dead.size.x >= 0.0:
+		# The fire: it broke out at the split in cell A's lid.
+		for m: Material in _mats.values():
+			if m is ShaderMaterial:
+				(m as ShaderMaterial).set_shader_parameter("fire", Vector3(dead.get_center().x + 0.075, dead.get_center().y, 0.165))
 	var rotors := {}
 	for type: int in [E | W, N | E, N | E | W]:
 		rotors[type] = _rotor_mesh(type)
@@ -461,10 +467,23 @@ func _terminals(k: Kit, layout: Array, source_row: int, outputs: Array) -> void:
 				_terminal(k, Transform3D(Basis(), at + Vector3(CELL * 0.5, 0, 0)))
 			if _gears.has(p + Vector2i(0, 1)):
 				_terminal(k, Transform3D(Basis(Vector3.BACK, PI / 2), at - Vector3(0, CELL * 0.5, 0)))
+			for d: int in [N, E, S, W]:
+				var side := _side(d)
+				var q := p + Vector2i(roundi(side.x), -roundi(side.y))
+				if q.x >= 0 and q.y >= 0 and q.x < _grid.x and q.y < _grid.y and layout[q.y][q.x] < 0:
+					_cell_a_lead(k, Transform3D(Basis(Vector3.BACK, Vector3.RIGHT.signed_angle_to(side, Vector3.BACK)), at + side * CELL * 0.5))
 	if _gears.has(Vector2i(0, source_row)):
 		_terminal(k, Transform3D(Basis(), cell_centre(Vector2i(0, source_row)) - Vector3(CELL * 0.5, 0, 0)))
 	for o: Array in outputs:
 		_terminal(k, Transform3D(Basis(), cell_centre(Vector2i(_grid.x - 1, o[0])) + Vector3(CELL * 0.5, 0, 0)))
+
+
+## Where a section can meet cell A: a terminal, and its stub of cable going
+## in through a grommet in the cell's side (+X of `xf`).
+func _cell_a_lead(k: Kit, xf: Transform3D) -> void:
+	_terminal(k, xf)
+	_tube(k.on("Copper"), PackedVector3Array([xf * Vector3(0.0070, 0, WIRE_Z), xf * Vector3(0.0125, 0, WIRE_Z)]), 0.0040, 10)
+	_tube(k.on("Char"), PackedVector3Array([xf * Vector3(0.0105, 0, WIRE_Z), xf * Vector3(0.0240, 0, WIRE_Z - 0.001)]), WIRE_R, 12)
 
 
 func _terminal(k: Kit, xf: Transform3D) -> void:
@@ -525,8 +544,8 @@ func _cell_b(k: Kit, row: int) -> void:
 	_box(k.on("Copper"), from + Vector3(0.003, 0, -0.001), Vector3(0.018, 0.010, 0.002), 0.0005)
 
 
-## Main cell A, over the dead sections: cracked, scorched, going nowhere.
-func _cell_a(k: Kit, layout: Array) -> void:
+## From the first dead cell's centre to the last's (negative size: none).
+func _dead_rect(layout: Array) -> Rect2:
 	var lo := Vector2(INF, INF)
 	var hi := -lo
 	for r in _grid.y:
@@ -535,10 +554,19 @@ func _cell_a(k: Kit, layout: Array) -> void:
 				var at := cell_centre(Vector2i(c, r))
 				lo = lo.min(Vector2(at.x, at.y))
 				hi = hi.max(Vector2(at.x, at.y))
-	if lo.x > hi.x:
+	return Rect2(lo, hi - lo) if lo.x <= hi.x else Rect2(0, 0, -1, -1)
+
+
+## Main cell A, over the dead sections, after its fire: split along the lid
+## where it blew, charred and blistered round that (aged_part.gdshader's
+## `fire`), its wiring burnt back to the copper and metal run and set in
+## beads.
+func _cell_a(k: Kit, layout: Array) -> void:
+	var dead := _dead_rect(layout)
+	if dead.size.x < 0.0:
 		return
-	var mid := Vector3((lo.x + hi.x) * 0.5, (lo.y + hi.y) * 0.5, 0)
-	var size := Vector3(hi.x - lo.x + 0.098, 0.082, 0.040)
+	var mid := Vector3(dead.get_center().x, dead.get_center().y, 0)
+	var size := Vector3(dead.size.x + 0.098, 0.082, 0.040)
 	_box(k.on("Can"), mid + Vector3(0, 0, size.z * 0.5), size, 0.006)
 	var top := size.z + 0.0002
 	# The burst seam: a jagged split with its lips pushed up, black inside.
@@ -547,14 +575,14 @@ func _cell_a(k: Kit, layout: Array) -> void:
 	var line := PackedVector2Array()
 	for i in 19:
 		var t := i / 18.0
-		line.append(Vector2(mid.x + size.x * (0.07 + 0.33 * t), mid.y - 0.014 + rng.randf_range(-0.0045, 0.0045) + 0.026 * t))
+		line.append(Vector2(mid.x + size.x * (0.07 + 0.33 * t), mid.y - 0.010 + rng.randf_range(-0.0045, 0.0045) + 0.020 * t))
 	# Each point's own sideways direction, so the lips run on unbroken.
 	var across := PackedVector2Array()
 	var wide := PackedFloat32Array()
 	for i in line.size():
 		var d := (line[mini(i + 1, line.size() - 1)] - line[maxi(i - 1, 0)]).normalized()
 		across.append(Vector2(-d.y, d.x))
-		wide.append(0.0003 + 0.0030 * sin(PI * i / (line.size() - 1.0)) * (0.7 + 0.3 * sin(i * 2.4)))
+		wide.append(0.0005 + 0.0112 * sin(PI * i / (line.size() - 1.0)) * (0.7 + 0.3 * sin(i * 2.4)))
 	for i in line.size() - 1:
 		var a := line[i]
 		var b := line[i + 1]
@@ -565,16 +593,50 @@ func _cell_a(k: Kit, layout: Array) -> void:
 		_quad(k.on("Hole"), _v(a + na * wa, top), _v(b + nb * wb, top), _v(b - nb * wb, top), _v(a - na * wa, top), Vector3.BACK)
 		for s in [-1.0, 1.0]:
 			# The torn edge curls up, thin, and dies away into the can.
-			var a0 := _v(a + na * wa * s, top + wa * 0.7)
-			var b0 := _v(b + nb * wb * s, top + wb * 0.7)
+			var a0 := _v(a + na * wa * s, top + wa * 0.45)
+			var b0 := _v(b + nb * wb * s, top + wb * 0.45)
 			var side := Vector3(na.x * s, na.y * s, 0)
-			_quad(k.on("Can"), a0, b0, _v(b + nb * s * wb * 3.0, top), _v(a + na * s * wa * 3.0, top), side * 0.35 + Vector3.BACK)
+			_quad(k.on("Can"), a0, b0, _v(b + nb * s * wb * 1.6, top), _v(a + na * s * wa * 1.6, top), side * 0.35 + Vector3.BACK)
 			_quad(k.on("Hole"), a0, b0, _v(b + nb * wb * s, top), _v(a + na * wa * s, top), -side)
+	# Its windings, showing through the split: some still copper, some char.
+	for i in range(4, line.size() * 2 - 6):
+		var t := i * 0.5
+		var on := line[floori(t)].lerp(line[mini(floori(t) + 1, line.size() - 1)], t - floorf(t))
+		var reach := wide[floori(t)] * 0.93
+		var lean := across[floori(t)] * reach
+		_tube(k.on("BareCopper" if rng.randf() < 0.45 else "Char"), PackedVector3Array([_v(on - lean, top - 0.0008), _v(on - lean * 0.4, top + 0.0004), _v(on + lean * 0.4, top + 0.0004), _v(on + lean, top - 0.0008)]), 0.00125, 6)
+	# Burnt wires sprung out through the split, their insulation gone at the
+	# ends.
+	for w: Array in [[6, 0.020, 0.016, 0.0021], [9, -0.008, -0.026, 0.0026], [11, 0.018, -0.021, 0.0019], [13, 0.010, 0.022, 0.0022]]:
+		var from := _v(line[w[0]], top - 0.001)
+		var out := Vector3(w[1], w[2], 0)
+		var path := HeaterPanelModel._bezier(from, from + Vector3(0, 0, 0.013), from + out * 0.7 + Vector3(0, 0, 0.017), from + out + Vector3(0, 0, 0.005), 12)
+		_tube(k.on("Char"), path.slice(0, 10), w[3], 8)
+		_tube(k.on("BareCopper"), path.slice(8), float(w[3]) * 0.6, 6)
+		_bead(k, path[path.size() - 1], float(w[3]) * 0.9)
+	# Metal that ran and set: beads along the split, and drips off the edge.
+	for i in 26:
+		var on := line[rng.randi_range(2, line.size() - 3)]
+		var r := rng.randf_range(0.0007, 0.0021)
+		var side := 1.0 if rng.randf() < 0.5 else -1.0
+		_bead(k, _v(on + Vector2(rng.randf_range(-0.004, 0.004), side * rng.randf_range(0.011, 0.022)), size.z), r)
+	for i in 5:
+		var x := mid.x + size.x * (0.10 + 0.065 * i) + rng.randf_range(-0.004, 0.004)
+		var y := mid.y - size.y * 0.5
+		var low := rng.randf_range(0.010, 0.027)
+		var r := rng.randf_range(0.0013, 0.0021)
+		_tube(k.on("Slag"), PackedVector3Array([Vector3(x, y + 0.012, size.z), Vector3(x, y + 0.004, size.z), Vector3(x + 0.0006, y - 0.0002, size.z - 0.005), Vector3(x, y - 0.0006, size.z - low)]), r, 8)
+		_bead(k, Vector3(x, y - 0.0006, size.z - low), r * 1.6)
 	for s in [-1.0, 1.0]:
 		for t in [-1.0, 1.0]:
 			_bolt(k, mid + Vector3(s * (size.x * 0.5 - 0.014), t * (size.y * 0.5 - 0.014), size.z), s * 2.0 + t)
 	_label("CELL A", mid + Vector3(-size.x * 0.20, 0.010, size.z + 0.0008), 0.026, Color(0.78, 0.72, 0.58))
-	_label("CRACKED - NO ROUTE", mid + Vector3(-size.x * 0.20, -0.017, size.z + 0.0008), 0.0135, Color(0.92, 0.24, 0.14))
+	_label("CRACKED - BYPASS", mid + Vector3(-size.x * 0.20, -0.017, size.z + 0.0008), 0.0135, Color(0.92, 0.24, 0.14))
+
+
+## A drop of metal, set where it landed.
+func _bead(k: Kit, at: Vector3, r: float) -> void:
+	Hardware.lathe(k.on("Slag"), [Vector2(0, r * 0.75), Vector2(r * 0.6, r * 0.6), Vector2(r * 0.95, r * 0.2), Vector2(r, -r * 0.4)], 9, Transform3D(Basis(), at))
 
 
 ## An output: its cable, jewel lamp and engraved plate.
@@ -825,6 +887,9 @@ func _make_materials() -> void:
 		"Phenolic": _aged(Color(0.15, 0.080, 0.045), 0.0, 0.62, {"grime": 0.55, "wear": 0.0}),
 		"Porcelain": _aged(Color(0.46, 0.41, 0.31), 0.0, 0.52, {"grime": 0.65, "wear": 0.0}),
 		"Rubber": _aged(Color(0.035, 0.034, 0.032), 0.0, 0.85, {"grime": 0.4, "wear": 0.0}),
+		"Char": _aged(Color(0.022, 0.020, 0.018), 0.0, 0.95, {"grime": 0.3, "wear": 0.0}),
+		"Slag": _aged(Color(0.24, 0.20, 0.16), 0.8, 0.55, {"rust": 0.35, "grime": 0.35, "wear": 0.0, "burns": 0.0}),
+		"BareCopper": _aged(Color(0.62, 0.33, 0.20), 0.9, 0.46, {"grime": 0.35, "wear": 0.0, "burns": 0.0}),
 		"Hole": _plain(Color(0.008, 0.008, 0.008), 1.0),
 		"NeonOff": _glass(Color(0.13, 0.05, 0.022), Color.BLACK, 0.0),
 		"NeonOn": _glass(Color(0.9, 0.36, 0.10), Color(1.0, 0.36, 0.07), 2.2),
@@ -851,6 +916,7 @@ func _aged(color: Color, metal: float, rough: float, o: Dictionary) -> ShaderMat
 	m.set_shader_parameter("rust_tone", o.get("tone", Color(0.37, 0.225, 0.125)))
 	for k: String in ["runs", "wear", "painted"]:
 		m.set_shader_parameter(k, float(o.get(k, 0.0)))
+	m.set_shader_parameter("burns", float(o.get("burns", 1.0)) * float(o.get("vary", 1.0)))
 	m.set_shader_parameter("vary", float(o.get("vary", 1.0)))
 	return m
 

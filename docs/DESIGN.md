@@ -266,8 +266,9 @@ the ore is cut from the story.
    - Meki: "I'll have to reroute the power. Meet me in engineering."
 8. **Power routing puzzle.** Gana hooks Meki up to the circle panel in
    engineering and solves the routing puzzle: a real switchboard of cable
-   sections on toothed gears, turned with a key until power gets round the
-   cracked cell (`interactables/routing/`, `ui/reroute_puzzle.gd`).
+   sections on toothed gears, turned with a key. It starts with everything
+   still wired to the burnt-out main cell A; the way out is to route backup
+   cell B round it (`interactables/routing/`, `ui/reroute_puzzle.gd`).
 9. **Back in the cockpit.** Turn everything on (Meki: "Everything's live.
    Ease the throttle up, Gana.") and use the remaining fuel to land. The
    throttle now stays where it's left and the engine spools up with it;

@@ -83,6 +83,30 @@ func _run() -> void:
 	await _frames(3)
 	_check(p._goal.size() == 21, "21 sections on the board")
 	_check(not p._all_lit() and p._board != null, "it starts unsolved")
+	# It starts as the fire left it: every output leads back to cell A, and
+	# cell B feeds nothing.
+	_check(p._powered.is_empty(), "cell B starts switched out")
+	var wired := 0
+	for o: Array in p.OUTPUTS:
+		var at_end := Vector2i(p.COLS - 1, o[0])
+		if not (p._mask(at_end) & 2):
+			continue
+		var seen := {at_end: true}
+		var todo: Array[Vector2i] = [at_end]
+		var found := false
+		while not todo.is_empty():
+			var s: Vector2i = todo.pop_back()
+			for d: Array in p.STEPS:
+				var n: Vector2i = s + d[1]
+				if not (p._mask(s) & d[0]):
+					continue
+				if p._is_cell_a(n):
+					found = true
+				elif p._mask(n) & d[2] and not seen.has(n):
+					seen[n] = true
+					todo.append(n)
+		wired += 1 if found else 0
+	_check(wired == 3, "all three outputs start wired to cell A (%d)" % wired)
 	var shut := true
 	var hits := true
 	for s: Vector2i in p._goal:

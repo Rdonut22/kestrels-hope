@@ -21,15 +21,24 @@ uniform float grime : hint_range(0.0, 1.0) = 0.5;
 uniform float wear : hint_range(0.0, 1.0) = 0.5;
 // Different dirt on each section (off for the key, which moves about).
 uniform float vary = 1.0;
+// Where cell A burnt (xy on the board, z how far the scorching spreads; 0:
+// no fire), and how much of it this material shows.
+uniform vec3 fire = vec3(0.0);
+uniform float burns : hint_range(0.0, 1.0) = 1.0;
 
 varying vec3 part_pos;
 varying vec3 part_nrm;
+varying vec2 burn_pos;
 
 void vertex() {
 	// Which section of the board it's on: 0.12 m cells.
 	vec2 cell = floor(MODEL_MATRIX[3].xy / 0.12) * vary;
 	part_pos = VERTEX + vec3(cell * vec2(0.731, 0.547), 0.0);
 	part_nrm = NORMAL;
+	// Soot lies on a turning part evenly, or it would slide over it.
+	vec2 origin = MODEL_MATRIX[3].xy;
+	// (And less of it: they've been wiped and turned since.)
+	burn_pos = length(origin) < 0.0001 ? VERTEX.xy : fire.xy + (origin - fire.xy) * 1.35;
 }
 
 // <shared: tools outside the engine read this part as plain GLSL>
@@ -61,8 +70,8 @@ float fbm(vec3 p) {
 }
 
 // The surface at `p` (metres), facing `n`: colour (linear), metal,
-// roughness, and relief in `h` (0..1).
-void age(vec3 p, vec3 n, vec3 base, out vec3 col, out float met, out float rough, out float h) {
+// roughness, and relief in `h` (0..1). `at`: where it is for the fire.
+void age(vec3 p, vec3 n, vec2 at, vec3 base, out vec3 col, out float met, out float rough, out float h) {
 	float broad = fbm(p * 11.0 + vec3(5.0));
 	float mid = fbm(p * 75.0 + vec3(2.0));
 	float fine = fbm(p * 460.0);
@@ -102,6 +111,38 @@ void age(vec3 p, vec3 n, vec3 base, out vec3 col, out float met, out float rough
 	col = mix(col, mix(base, vec3(0.30, 0.28, 0.25), painted), bare * 0.75);
 	met = mix(met, max(metallic, painted), bare * 0.8);
 	rough = clamp(mix(rough, 0.42, bare), 0.30, 1.0);
+	if (fire.z <= 0.0 || burns <= 0.0) {
+		return;
+	}
+	// The fire: smoke climbed the board, so it's sooted high above the burn
+	// and hardly below.
+	vec2 d = at - fire.xy;
+	d.y *= d.y > 0.0 ? 0.62 : 1.45;
+	float heat = 1.0 - length(d) / fire.z;
+	float ragged = heat + (broad - 0.47) * 0.9 + (mid - 0.47) * 0.35;
+	// From the outside in: soot over everything, paint scorched brown, a
+	// broken ring of pale ash where it burnt right away, and a black heart.
+	// Only soot gets far: nothing much past the cell itself caught.
+	float near = 1.0 - smoothstep(0.10, 0.17, length(at - fire.xy));
+	float soot = smoothstep(-0.10, 0.30, ragged) * burns;
+	float scorched = smoothstep(0.10, 0.24, ragged) * near * burns * painted;
+	float ashen = smoothstep(0.27, 0.36, ragged) * (1.0 - smoothstep(0.50, 0.64, ragged)) * near * burns;
+	float charred = smoothstep(0.48, 0.62, ragged + (fine - 0.47) * 0.3) * burns;
+	col = mix(col, vec3(0.0075, 0.0068, 0.0060), soot * 0.72);
+	met *= 1.0 - soot * 0.8;
+	rough = mix(rough, 0.95, soot);
+	col = mix(col, mix(vec3(0.050, 0.020, 0.008), vec3(0.150, 0.062, 0.022), smoothstep(0.35, 0.62, mid)), scorched * 0.85);
+	float flakes = smoothstep(0.40, 0.56, fine * 0.55 + mid * 0.45);
+	col = mix(col, mix(vec3(0.120, 0.110, 0.098), vec3(0.330, 0.315, 0.290), fine), ashen * flakes * mix(0.30, 0.85, painted));
+	// Char: blistered like burnt wood, cracked through to grey.
+	float blister = smoothstep(0.45, 0.72, vnoise(p * 300.0 + vec3(4.0)));
+	col = mix(col, vec3(0.0045, 0.0042, 0.0040) + vec3(0.030) * blister * fine, charred * 0.95);
+	h += (charred + ashen * 0.4) * blister * 2.0;
+	// Steel the heat has blued, where the paint's gone altogether.
+	float blued = ashen * smoothstep(0.50, 0.60, fbm(p * 48.0 + vec3(9.0))) * painted;
+	col = mix(col, mix(vec3(0.150, 0.080, 0.045), vec3(0.060, 0.080, 0.140), smoothstep(0.42, 0.58, mid)), blued * 0.75);
+	met = mix(met, 0.6, blued * 0.75);
+	rough = mix(rough, 0.5, blued * 0.75);
 }
 // </shared>
 
@@ -120,7 +161,7 @@ void fragment() {
 	float met;
 	float rough;
 	float h;
-	age(part_pos, normalize(part_nrm), base_color, col, met, rough, h);
+	age(part_pos, normalize(part_nrm), burn_pos, base_color, col, met, rough, h);
 	ALBEDO = col;
 	METALLIC = met;
 	ROUGHNESS = rough;
