@@ -58,6 +58,7 @@ const TERMINAL_START := 0.0512
 const LAMP_AT := Vector2(-0.047, -0.047)
 
 const CABLES := [Color(0.40, 0.055, 0.035), Color(0.035, 0.034, 0.033), Color(0.60, 0.53, 0.40), Color(0.42, 0.24, 0.06)]
+const AGED := preload("res://interactables/routing/aged_part.gdshader")
 const LETTERING := preload("res://ui/fonts/barlow-condensed-latin-600-normal.woff2")
 
 ## A layout to show when the scene is opened on its own (bit masks, row by
@@ -69,6 +70,10 @@ const LETTERING := preload("res://ui/fonts/barlow-condensed-latin-600-normal.wof
 			_clear()
 			if v:
 				build([[E | W, S | E, W | E], [N | S, N | E | W, S | W]], 0, [])
+
+## How far gone it is (1: as designed; 0: clean). Set before build().
+@export_range(0.0, 1.5) var rust := 1.0
+@export_range(0.0, 1.5) var grime := 1.0
 
 var key: Node3D
 var _mats := {}
@@ -569,7 +574,7 @@ func _cell_a(k: Kit, layout: Array) -> void:
 		for t in [-1.0, 1.0]:
 			_bolt(k, mid + Vector3(s * (size.x * 0.5 - 0.014), t * (size.y * 0.5 - 0.014), size.z), s * 2.0 + t)
 	_label("CELL A", mid + Vector3(-size.x * 0.20, 0.010, size.z + 0.0008), 0.026, Color(0.78, 0.72, 0.58))
-	_label("CRACKED - NO ROUTE", mid + Vector3(-size.x * 0.20, -0.017, size.z + 0.0008), 0.0135, Color(0.80, 0.16, 0.09))
+	_label("CRACKED - NO ROUTE", mid + Vector3(-size.x * 0.20, -0.017, size.z + 0.0008), 0.0135, Color(0.92, 0.24, 0.14))
 
 
 ## An output: its cable, jewel lamp and engraved plate.
@@ -788,7 +793,7 @@ func _label(text: String, at: Vector3, height: float, color: Color) -> void:
 	l.font_size = 96
 	l.outline_size = 0
 	l.pixel_size = height / 96.0
-	l.modulate = color
+	l.modulate = color.darkened(0.10)   # faded with the rest
 	l.shaded = true
 	l.double_sided = false
 	l.alpha_cut = Label3D.ALPHA_CUT_OPAQUE_PREPASS
@@ -801,35 +806,53 @@ func _label(text: String, at: Vector3, height: float, color: Color) -> void:
 func _make_materials() -> void:
 	if not _mats.is_empty():
 		return
+	const TARNISH := Color(0.25, 0.23, 0.13)
 	_mats = {
-		"Brass": Hardware.metal("brass"),
-		"Zinc": Hardware.metal("zinc"),
-		"Oxide": Hardware.metal("oxide"),
-		"Steel": HeaterPanelModel._surface(Color(0.33, 0.32, 0.30), 0.42, 0.95, {"wear": 0.8, "detail": 60.0, "macro": 6.0, "tint": Color(0.45, 0.30, 0.20), "tint_amount": 0.35}),
-		"Copper": HeaterPanelModel._surface(Color(0.78, 0.42, 0.25), 0.32, 1.0, {"wear": 0.6, "detail": 140.0, "tint": Color(0.25, 0.32, 0.22), "tint_amount": 0.25}),
-		"Phenolic": HeaterPanelModel._surface(Color(0.17, 0.09, 0.05), 0.40, 0.0, {"wear": 0.4, "detail": 50.0, "macro": 7.0, "tint": Color(0.1, 0.06, 0.04), "tint_amount": 0.5}),
-		"Sheet": HeaterPanelModel._surface(Color(0.055, 0.05, 0.045), 0.55, 0.0, {"wear": 0.3, "detail": 40.0, "macro": 5.0, "tint": Color(0.3, 0.2, 0.12), "tint_amount": 0.4}),
-		"Porcelain": HeaterPanelModel._surface(Color(0.70, 0.66, 0.56), 0.24, 0.0, {"wear": 0.2, "detail": 30.0, "macro": 9.0, "tint": Color(0.5, 0.38, 0.22), "tint_amount": 0.45}),
-		"Rubber": HeaterPanelModel._surface(Color(0.025, 0.025, 0.025), 0.80, 0.0, {"wear": 0.2, "detail": 120.0}),
-		"DarkMetal": HeaterPanelModel._surface(Color(0.07, 0.066, 0.062), 0.55, 0.6, {"wear": 0.5, "detail": 60.0}),
-		"Paint": HeaterPanelModel._surface(Color(0.145, 0.165, 0.150), 0.60, 0.25, {"wear": 0.6, "detail": 30.0, "macro": 5.0, "tint": Color(0.42, 0.24, 0.12), "tint_amount": 0.5, "bright": 0.16}),
-		"Can": HeaterPanelModel._surface(Color(0.20, 0.19, 0.165), 0.50, 0.4, {"wear": 0.7, "detail": 35.0, "macro": 7.0, "tint": Color(0.45, 0.26, 0.13), "tint_amount": 0.5, "bright": 0.15}),
-		"Plate": HeaterPanelModel._surface(Color(0.045, 0.045, 0.045), 0.45, 0.2, {"wear": 0.6, "detail": 60.0}),
-		"RedPaint": HeaterPanelModel._surface(Color(0.45, 0.05, 0.03), 0.5, 0.1, {"wear": 0.8, "detail": 80.0}),
+		# Turned and cut metal. Brass gone brown, steel gone black and red.
+		"Brass": _aged(Color(0.41, 0.325, 0.19), 1.0, 0.60, {"rust": 0.56, "tone": TARNISH, "grime": 0.88, "wear": 0.75}),
+		"Copper": _aged(Color(0.46, 0.26, 0.17), 1.0, 0.54, {"rust": 0.36, "tone": Color(0.20, 0.27, 0.20), "grime": 0.60, "wear": 0.7}),
+		"Zinc": _aged(Color(0.40, 0.39, 0.36), 0.9, 0.60, {"rust": 0.60, "grime": 0.70, "wear": 0.6}),
+		"Steel": _aged(Color(0.27, 0.26, 0.24), 0.9, 0.62, {"rust": 0.72, "grime": 0.70, "wear": 0.7}),
+		"DarkMetal": _aged(Color(0.09, 0.085, 0.08), 0.6, 0.70, {"rust": 0.45, "grime": 0.7, "wear": 0.3}),
+		"Oxide": _aged(Color(0.12, 0.115, 0.11), 0.7, 0.58, {"rust": 0.35, "grime": 0.35, "wear": 0.8, "vary": 0.0}),
+		"RedPaint": _aged(Color(0.34, 0.045, 0.03), 0.0, 0.62, {"painted": 1.0, "rust": 0.25, "grime": 0.35, "wear": 0.6, "vary": 0.0}),
+		# The box itself.
+		"Paint": _aged(Color(0.135, 0.150, 0.130), 0.0, 0.74, {"painted": 1.0, "rust": 0.60, "runs": 1.0, "grime": 0.62, "wear": 0.7}),
+		"Can": _aged(Color(0.165, 0.155, 0.125), 0.0, 0.70, {"painted": 1.0, "rust": 0.58, "runs": 0.8, "grime": 0.55, "wear": 0.7}),
+		"Plate": _aged(Color(0.055, 0.053, 0.050), 0.1, 0.66, {"painted": 1.0, "rust": 0.30, "runs": 0.4, "grime": 0.35, "wear": 0.5}),
+		# What doesn't rust.
+		"Sheet": _aged(Color(0.075, 0.066, 0.056), 0.0, 0.80, {"grime": 0.75, "wear": 0.0}),
+		"Phenolic": _aged(Color(0.15, 0.080, 0.045), 0.0, 0.62, {"grime": 0.55, "wear": 0.0}),
+		"Porcelain": _aged(Color(0.46, 0.41, 0.31), 0.0, 0.52, {"grime": 0.65, "wear": 0.0}),
+		"Rubber": _aged(Color(0.035, 0.034, 0.032), 0.0, 0.85, {"grime": 0.4, "wear": 0.0}),
 		"Hole": _plain(Color(0.008, 0.008, 0.008), 1.0),
-		"NeonOff": _glass(Color(0.20, 0.075, 0.03), Color.BLACK, 0.0),
-		"NeonOn": _glass(Color(1.0, 0.42, 0.12), Color(1.0, 0.36, 0.07), 2.6),
-		"JewelOff": _glass(Color(0.03, 0.10, 0.04), Color.BLACK, 0.0),
-		"JewelOn": _glass(Color(0.4, 1.0, 0.45), Color(0.22, 1.0, 0.30), 2.4),
+		"NeonOff": _glass(Color(0.13, 0.05, 0.022), Color.BLACK, 0.0),
+		"NeonOn": _glass(Color(0.9, 0.36, 0.10), Color(1.0, 0.36, 0.07), 2.2),
+		"JewelOff": _glass(Color(0.02, 0.065, 0.028), Color.BLACK, 0.0),
+		"JewelOn": _glass(Color(0.3, 0.8, 0.35), Color(0.20, 0.95, 0.28), 1.8),
 	}
-	# Brass that's had years of hands and oil on it.
-	var brass: ShaderMaterial = _mats["Brass"]
-	brass.set_shader_parameter("base_color", Color(0.64, 0.47, 0.25))
-	brass.set_shader_parameter("roughness", 0.38)
-	brass.set_shader_parameter("grime", 0.75)
 	for i in CABLES.size():
-		_mats["Cable%d" % i] = HeaterPanelModel._surface(CABLES[i], 0.72, 0.0, {"wear": 0.35, "detail": 160.0, "macro": 14.0, "tint": Color(0.3, 0.25, 0.18), "tint_amount": 0.3})
+		_mats["Cable%d" % i] = _aged(CABLES[i].darkened(0.15), 0.0, 0.82, {"grime": 0.60, "wear": 0.0})
 	_mats["Cable"] = _mats["Cable0"]
+
+
+## A part that's been in here for decades (aged_part.gdshader). `o`: rust,
+## runs, grime, wear and painted, 0 to 1; tone, the rust's colour; vary, 0 for
+## the same dirt wherever the part is. The board's own `rust` and `grime`
+## scale the lot.
+func _aged(color: Color, metal: float, rough: float, o: Dictionary) -> ShaderMaterial:
+	var m := ShaderMaterial.new()
+	m.shader = AGED
+	m.set_shader_parameter("base_color", color)
+	m.set_shader_parameter("metallic", metal)
+	m.set_shader_parameter("roughness", rough)
+	m.set_shader_parameter("rust", clampf(float(o.get("rust", 0.0)) * rust, 0.0, 1.0))
+	m.set_shader_parameter("grime", clampf(float(o.get("grime", 0.5)) * grime, 0.0, 1.0))
+	m.set_shader_parameter("rust_tone", o.get("tone", Color(0.37, 0.225, 0.125)))
+	for k: String in ["runs", "wear", "painted"]:
+		m.set_shader_parameter(k, float(o.get(k, 0.0)))
+	m.set_shader_parameter("vary", float(o.get("vary", 1.0)))
+	return m
 
 
 static func _plain(color: Color, rough: float) -> StandardMaterial3D:
@@ -840,7 +863,7 @@ static func _plain(color: Color, rough: float) -> StandardMaterial3D:
 
 
 static func _glass(color: Color, glow: Color, energy: float) -> StandardMaterial3D:
-	var m := _plain(color, 0.08)
+	var m := _plain(color, 0.32)
 	if energy > 0.0:
 		m.emission_enabled = true
 		m.emission = glow

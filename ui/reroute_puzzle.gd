@@ -163,28 +163,29 @@ func _build_view() -> void:
 	env.background_color = Color(0.008, 0.008, 0.009)
 	# A dim room for the metal to reflect.
 	var room := ProceduralSkyMaterial.new()
-	room.sky_top_color = Color(0.30, 0.31, 0.33)
-	room.sky_horizon_color = Color(0.13, 0.12, 0.11)
-	room.ground_horizon_color = Color(0.09, 0.08, 0.07)
+	room.sky_top_color = Color(0.20, 0.20, 0.20)
+	room.sky_horizon_color = Color(0.09, 0.08, 0.07)
+	room.ground_horizon_color = Color(0.05, 0.045, 0.04)
 	room.ground_bottom_color = Color(0.03, 0.03, 0.03)
 	var sky := Sky.new()
 	sky.sky_material = room
 	env.sky = sky
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-	env.ambient_light_energy = 0.55
+	env.ambient_light_energy = 0.35
 	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
 	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
 	var we := WorldEnvironment.new()
 	we.environment = env
 	_view.add_child(we)
-	# A work light clipped up at the left, and a little cold from the room.
+	# One tired work lamp clipped up at the left: it leaves the corners dark.
 	var work := SpotLight3D.new()
 	work.position = Vector3(-0.75, 0.85, 1.35)
 	work.look_at_from_position(work.position, Vector3(0.03, 0, 0))
-	work.light_color = Color(1.0, 0.90, 0.74)
-	work.light_energy = 5.0
+	work.light_color = Color(1.0, 0.82, 0.58)
+	work.light_energy = 2.1
 	work.spot_range = 4.0
-	work.spot_angle = 34.0
+	work.spot_angle = 27.0
+	work.spot_angle_attenuation = 1.4
 	work.spot_attenuation = 0.6
 	work.shadow_enabled = true
 	work.shadow_bias = 0.01
@@ -193,15 +194,15 @@ func _build_view() -> void:
 	var fill := OmniLight3D.new()
 	fill.position = Vector3(0.9, -0.3, 1.0)
 	fill.light_color = Color(0.62, 0.75, 1.0)
-	fill.light_energy = 0.35
+	fill.light_energy = 0.10
 	fill.omni_range = 3.0
 	_view.add_child(fill)
 	# Gana's torch, on the section in hand.
 	_lamp = SpotLight3D.new()
 	_lamp.light_color = Color(1.0, 0.94, 0.84)
-	_lamp.light_energy = 1.6
+	_lamp.light_energy = 1.3
 	_lamp.spot_range = 1.2
-	_lamp.spot_angle = 9.0
+	_lamp.spot_angle = 10.0
 	_lamp.spot_angle_attenuation = 0.7
 	_view.add_child(_lamp)
 	_flash = OmniLight3D.new()
