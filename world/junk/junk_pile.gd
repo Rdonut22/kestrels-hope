@@ -70,6 +70,9 @@ static var _materials := {}
 
 var _material: ShaderMaterial
 var _grid := PackedFloat32Array()
+## The highest of each cell and its neighbours (what _rest_height() asks,
+## tens of thousands of times a pile), kept up by _raise().
+var _tall := PackedFloat32Array()
 var _grid_n := 0
 var _grid_half := 0.0
 
@@ -114,6 +117,7 @@ func _build() -> void:
 	_grid = PackedFloat32Array()
 	_grid.resize(_grid_n * _grid_n)
 	_grid.fill(0.0)
+	_tall = _grid.duplicate()
 
 	# Pick the parts: every kind at most twice, then biggest first, so the
 	# heavy pieces make the base and the small ones fill in on top.
@@ -231,9 +235,13 @@ func _drop(parts: Node3D, body: StaticBody3D, p: Dictionary, basis: Basis, at: V
 func _rest_height(placed: PackedVector3Array, at: Vector2) -> float:
 	var need := PackedFloat32Array()
 	need.resize(placed.size())
+	# (The pile's busiest loop: _tall, except at the grid's edge.)
 	for k in placed.size():
 		var v := placed[k]
-		need[k] = _height(at.x + v.x, at.y + v.z) - v.y
+		var i := int((at.x + v.x + _grid_half) / CELL)
+		var j := int((at.y + v.z + _grid_half) / CELL)
+		var inside := i > 0 and j > 0 and i < _grid_n - 1 and j < _grid_n - 1
+		need[k] = (_tall[j * _grid_n + i] if inside else _height(at.x + v.x, at.y + v.z)) - v.y
 	need.sort()
 	return need[int((need.size() - 1) * SUPPORT)]
 
@@ -331,5 +339,13 @@ func _height(x: float, z: float) -> float:
 
 func _raise(x: float, z: float, y: float) -> void:
 	var c := _cell(x, z)
-	if c >= 0 and y > _grid[c]:
-		_grid[c] = y
+	if c < 0 or y <= _grid[c]:
+		return
+	_grid[c] = y
+	var i := c % _grid_n
+	var j := c / _grid_n
+	for dj in range(maxi(j - 1, 0), mini(j + 2, _grid_n)):
+		for di in range(maxi(i - 1, 0), mini(i + 2, _grid_n)):
+			var n := dj * _grid_n + di
+			if y > _tall[n]:
+				_tall[n] = y

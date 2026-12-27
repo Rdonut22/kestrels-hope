@@ -340,23 +340,58 @@ func saved_scene() -> String:
 	return String(_read_save().get("scene", ""))
 
 
+## Models and pictures a scene's scripts load as it starts, one after another
+## (seconds, on top of the scene itself): loaded in the background with it.
+## Only speed depends on this list; what's missing from it still loads.
+const SHIP_EXTRAS: Array[String] = [
+	"res://ship/models/wall_light/wall_light.glb", "res://ship/models/wall_light/wall_light_glow.png",
+	"res://ship/models/ceiling_panel/ceiling_panel.glb", "res://ui/minimap/minimap_map.png",
+]
+const SITE_EXTRAS: Array[String] = [
+	"res://world/vehicles/hoverbike/hoverbike.glb",
+	"res://world/vehicles/hoverbike/parts/steering_console.glb",
+	"res://world/vehicles/hoverbike/parts/switch_panel.glb",
+	"res://world/vehicles/hoverbike/parts/brake_lever_grip.glb",
+	"res://world/vehicles/hoverbike/parts/throttle_grip.glb",
+	"res://world/models/greenhouse/ivy_column_albedo.jpg", "res://world/models/greenhouse/ivy_column_normal.jpg",
+	"res://world/models/greenhouse/old_tree_albedo.jpg", "res://world/models/greenhouse/old_tree_normal.jpg",
+	"res://world/models/greenhouse/mossy_stump_albedo.jpg", "res://world/models/greenhouse/mossy_stump_normal.jpg",
+]
+
+
+func _extras(path: String) -> Array[String]:
+	match path:
+		"res://main.tscn":
+			return SHIP_EXTRAS
+		"res://crash_site.tscn":
+			return SHIP_EXTRAS + SITE_EXTRAS
+	return []
+
+
 ## Starts loading a scene in the background (the title screen does this for
 ## where its buttons lead), so change_scene() needn't wait for it.
 func prefetch(path: String) -> void:
-	if path.is_empty() or _prefetch.has(path) or not ResourceLoader.exists(path):
+	if path.is_empty() or not ResourceLoader.exists(path):
 		return
-	if ResourceLoader.load_threaded_request(path) == OK:
-		_prefetch[path] = null
+	for p: String in [path] + _extras(path):
+		if not _prefetch.has(p) and ResourceLoader.exists(p) and ResourceLoader.load_threaded_request(p) == OK:
+			_prefetch[p] = null
 
 
 ## Changes to a scene, using its background load if one was started (waiting
 ## for it to finish if it hasn't yet).
 func change_scene(path: String) -> void:
-	if _prefetch.has(path) and _prefetch[path] == null:
-		# Held here so change_scene_to_file finds it already loaded.
-		_prefetch[path] = ResourceLoader.load_threaded_get(path)
+	prefetch(path)
+	var held: Array[String] = [path]
+	held.append_array(_extras(path))
+	for p in held:
+		if _prefetch.has(p) and _prefetch[p] == null:
+			# Held here so the scene finds it already loaded.
+			_prefetch[p] = ResourceLoader.load_threaded_get(p)
 	get_tree().change_scene_to_file(path)
-	get_tree().create_timer(5.0).timeout.connect(func() -> void: _prefetch.erase(path))
+	get_tree().create_timer(5.0).timeout.connect(func() -> void:
+		for p in held:
+			_prefetch.erase(p))
 
 
 ## True when the game can be saved right now: in a playable scene, Gana

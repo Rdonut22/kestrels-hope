@@ -498,6 +498,9 @@ func _strand_mesh(st: SurfaceTool, s: Dictionary, sprout: float, rate: float) ->
 		var r1: float = radius.call(i + 1)
 		var young0 := 1.0 - clampf((total - i * seg) / 1.2, 0.0, 1.0)
 		var young1 := 1.0 - clampf((total - (i + 1) * seg) / 1.2, 0.0, 1.0)
+		var color0 := Color(1.0, 1.0, 1.0).lerp(Color(0.75, 1.15, 0.6), young0)
+		var color1 := Color(1.0, 1.0, 1.0).lerp(Color(0.75, 1.15, 0.6), young1)
+		var sway := hang[mini(i, hang.size() - 1)]
 		for k in sides:
 			var t0 := TAU * k / sides
 			var t1 := TAU * (k + 1) / sides
@@ -505,16 +508,12 @@ func _strand_mesh(st: SurfaceTool, s: Dictionary, sprout: float, rate: float) ->
 			var o01 := (side * cos(t1) + up * sin(t1)) * r0
 			var o10 := (side * cos(t0) + up * sin(t0)) * r1
 			var o11 := (side * cos(t1) + up * sin(t1)) * r1
-			for v in [[a + o00, a, d0, 0, young0], [b + o10, b, d1, 0, young1], [b + o11, b, d1, 1, young1],
-					[a + o00, a, d0, 0, young0], [b + o11, b, d1, 1, young1], [a + o01, a, d0, 1, young0]]:
-				var vp: Vector3 = v[0]
-				var cen: Vector3 = v[1]
-				st.set_color(Color(1.0, 1.0, 1.0).lerp(Color(0.75, 1.15, 0.6), float(v[4])))
-				st.set_normal((vp - cen).normalized())
-				st.set_uv(Vector2((float(v[3]) + k) / sides, float(v[2]) * 0.6))
-				st.set_custom(0, Color(v[2], sprout, rate, 0.0))
-				st.set_custom(1, Color(cen.x, cen.y, cen.z, hang[mini(i, hang.size() - 1)]))
-				st.add_vertex(vp)
+			_stem_vertex(st, a + o00, a, d0, float(k) / sides, color0, sprout, rate, sway)
+			_stem_vertex(st, b + o10, b, d1, float(k) / sides, color1, sprout, rate, sway)
+			_stem_vertex(st, b + o11, b, d1, (1.0 + k) / sides, color1, sprout, rate, sway)
+			_stem_vertex(st, a + o00, a, d0, float(k) / sides, color0, sprout, rate, sway)
+			_stem_vertex(st, b + o11, b, d1, (1.0 + k) / sides, color1, sprout, rate, sway)
+			_stem_vertex(st, a + o01, a, d0, (1.0 + k) / sides, color0, sprout, rate, sway)
 		# Leaves at irregular spacing.
 		var along := i * seg
 		while next_leaf <= along + seg:
@@ -534,6 +533,20 @@ func _strand_mesh(st: SurfaceTool, s: Dictionary, sprout: float, rate: float) ->
 				face = (lateral * 0.6 + Vector3(0, 0.4, 0) + axis * 0.2).normalized()
 			_leaf(st, at, outward, face, size, start + next_leaf, sprout, rate, hang[mini(i, hang.size() - 1)], age)
 			next_leaf += _rng.randf_range(0.11, 0.2) * lerpf(0.75, 1.0, age)
+
+
+func _stem_vertex(st: SurfaceTool, at: Vector3, centre: Vector3, dist: float, u: float, color: Color, sprout: float, rate: float, sway: float) -> void:
+	st.set_color(color)
+	st.set_normal((at - centre).normalized())
+	st.set_uv(Vector2(u, dist * 0.6))
+	st.set_custom(0, Color(dist, sprout, rate, 0.0))
+	st.set_custom(1, Color(centre.x, centre.y, centre.z, sway))
+	st.add_vertex(at)
+
+
+## A leaf's two triangles a square, as corners of its 4 rows of 3 points.
+const LEAF_CORNERS: Array[int] = [0, 1, 4, 0, 4, 3, 1, 2, 5, 1, 5, 4, 3, 4, 7, 3, 7, 6,
+	4, 5, 8, 4, 8, 7, 6, 7, 10, 6, 10, 9, 7, 8, 11, 7, 11, 10]
 
 
 ## One ivy leaf: a short stalk from the stem, then a blade of 3 x 4 vertices
@@ -556,46 +569,39 @@ func _leaf(st: SurfaceTool, at: Vector3, out: Vector3, face: Vector3, size: floa
 		tone = Color(0.96, 0.88, 0.7)
 	tone = tone * _rng.randf_range(0.88, 1.08)
 	tone.a = 1.0
-	var grid := []
+	var grid := PackedVector3Array()   # 4 rows of 3 points
 	for vi in 4:
 		var v := vi / 3.0
-		var row := []
 		for si in 3:
 			var s := si - 1.0
 			# The blade is widest a third of the way up; the tip narrows.
 			var half := width * 0.5 * (0.85 + 0.6 * v - 0.9 * v * v)
 			var p := base + f * (v * length) + w * (s * half)
 			p += u * (absf(s) * half * fold - v * v * length * droop + s * v * length * twist)
-			row.append(p)
-		grid.append(row)
-	var norm := func(vi: int, si: int) -> Vector3:
-		var dv: Vector3 = grid[mini(vi + 1, 3)][si] - grid[maxi(vi - 1, 0)][si]
-		var ds: Vector3 = grid[vi][mini(si + 1, 2)] - grid[vi][maxi(si - 1, 0)]
-		var n := ds.cross(dv).normalized()
-		return n if n.dot(u) > 0.0 else -n
-	var uv := func(vi: int, si: int) -> Vector2:
-		return Vector2(si * 0.5, 0.97 - vi / 3.0 * 0.97)
-	for vi in 3:
-		for si in 2:
-			var quad := [[vi, si], [vi, si + 1], [vi + 1, si + 1], [vi + 1, si]]
-			for q in [0, 1, 2, 0, 2, 3]:
-				var c: Array = quad[q]
-				st.set_color(tone)
-				st.set_normal(norm.call(c[0], c[1]))
-				st.set_uv(uv.call(c[0], c[1]))
-				st.set_custom(0, Color(dist, sprout, rate, 1.0))
-				st.set_custom(1, Color(at.x, at.y, at.z, sway + 0.3))
-				st.add_vertex(grid[c[0]][c[1]])
+			grid.append(p)
+	# (Colour and custom values stay set for the vertices that follow.)
+	st.set_color(tone)
+	st.set_custom(0, Color(dist, sprout, rate, 1.0))
+	st.set_custom(1, Color(at.x, at.y, at.z, sway + 0.3))
+	var normals := PackedVector3Array()
+	for vi in 4:
+		for si in 3:
+			var dv := grid[mini(vi + 1, 3) * 3 + si] - grid[maxi(vi - 1, 0) * 3 + si]
+			var ds := grid[vi * 3 + mini(si + 1, 2)] - grid[vi * 3 + maxi(si - 1, 0)]
+			var n := ds.cross(dv).normalized()
+			normals.append(n if n.dot(u) > 0.0 else -n)
+	for c in LEAF_CORNERS:
+		st.set_normal(normals[c])
+		st.set_uv(Vector2((c % 3) * 0.5, 0.97 - (c / 3) / 3.0 * 0.97))
+		st.add_vertex(grid[c])
 	# The stalk: a thin green strip from the stem to the blade (drawn with
 	# the leaf texture's green midrib).
 	var sw := w * 0.005
 	var stalk := [at - sw, at + sw, base + sw, base - sw]
+	st.set_color(tone * 0.8)
+	st.set_normal(u)
+	st.set_uv(Vector2(0.5, 0.62))
 	for q in [0, 1, 2, 0, 2, 3]:
-		st.set_color(tone * 0.8)
-		st.set_normal(u)
-		st.set_uv(Vector2(0.5, 0.62))
-		st.set_custom(0, Color(dist, sprout, rate, 1.0))
-		st.set_custom(1, Color(at.x, at.y, at.z, sway + 0.3))
 		st.add_vertex(stalk[q])
 
 
