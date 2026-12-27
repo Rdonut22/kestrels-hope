@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://c4os7m3o62tbo"
-path="res://.godot/imported/item_flashlight_icon.png-23084fd62462bdaa3202feb4bced7586.ctex"
+uid="uid://bbe35lgunll41"
+path="res://.godot/imported/item_ratchet_icon.png-57d1a39b8a337da8e51adc6e72fc91da.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://ui/wrist_ui/g07/item_flashlight_icon.png"
-dest_files=["res://.godot/imported/item_flashlight_icon.png-23084fd62462bdaa3202feb4bced7586.ctex"]
+source_file="res://ui/wrist_ui/g07/item_ratchet_icon.png"
+dest_files=["res://.godot/imported/item_ratchet_icon.png-57d1a39b8a337da8e51adc6e72fc91da.ctex"]
 
 [params]
 

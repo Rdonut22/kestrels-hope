@@ -1,48 +1,79 @@
 extends SceneTree
 
-## Cuts the sheet of amber tools and parts (a transparent picture, four
-## across and two down) into the wrist terminal's item pictures:
-## ui/wrist_ui/g07/item_<id>.png and, for the list, item_<id>_icon.png.
-## The terminal shows them for the items in GameState.ITEMS with those ids.
-## No window:
-##   godot --headless --path . -s tools/make_g07_items.gd -- <sheet.webp or .png>
+## Fits the amber tool and part pictures (G07_Tool_Assets: one transparent
+## .png each) to the wrist terminal: ui/wrist_ui/g07/item_<id>.png and, for
+## the list, item_<id>_icon.png. The terminal shows them for the items in
+## GameState.ITEMS with those ids. No window:
+##   godot --headless --path . -s tools/make_g07_items.gd -- <folder of pictures>
 
 const OUT := "res://ui/wrist_ui/g07/"
-## The sheet's pictures, in reading order.
-const IDS := ["screwdriver", "flashlight", "pliers", "cloth", "coil", "tape", "fuse", "module"]
-## Where the columns and rows meet (px).
-const COLS := [0, 440, 765, 1140, 1536]
-const ROWS := [0, 480, 1024]
+## Picture (without .png) -> item id.
+const PICTURES := {
+	"screwdriver": "screwdriver", "socket_wrench": "ratchet", "blowtorch": "welder",
+	"pliers": "pliers", "cloth": "cloth", "wire_coil": "coil", "tape": "tape",
+	"fuse": "fuse", "module": "module",
+}
+## Loose bits smaller than this (px) are crumbs left from cutting the
+## pictures out, not part of them.
+const CRUMB := 600
 ## The most room a picture takes (px of the design), glow aside.
 const PICTURE := Vector2(256, 215)
 const ICON := Vector2(56, 40)
-## Glow kept round a picture (px of the sheet).
+## Glow kept round a picture (px of the original).
 const GLOW := 22
 ## How bright a picture's solid part is at least.
 const SOLID := 0.62
-## The sheet has a dark haze round everything: gone below the first
+## The pictures have a dark haze round everything: gone below the first
 ## brightness, whole from the second.
 const HAZE := [0.14, 0.34]
 
 
 func _initialize() -> void:
 	var args := OS.get_cmdline_user_args()
-	var sheet: Image = Image.load_from_file(args[0]) if args.size() == 1 else null
-	if sheet == null or sheet.get_size() != Vector2i(COLS[-1], ROWS[-1]):
-		print("usage: -- <the 1536 x 1024 sheet>")
+	if args.size() != 1:
+		print("usage: -- <folder of pictures>")
 		quit(1)
 		return
-	sheet.convert(Image.FORMAT_RGBA8)
-	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(OUT))
-	for i in IDS.size():
-		var c := i % 4
-		var r := i / 4
-		var cell := sheet.get_region(Rect2i(COLS[c], ROWS[r], COLS[c + 1] - COLS[c], ROWS[r + 1] - ROWS[r]))
-		var solid := _solid_rect(cell)
-		_save(cell, solid, PICTURE, OUT + "item_%s.png" % IDS[i])
-		_save(cell, solid, ICON, OUT + "item_%s_icon.png" % IDS[i])
-		print(IDS[i], " ", solid)
+	for file: String in PICTURES:
+		var im := Image.load_from_file(args[0].path_join(file + ".png"))
+		if im == null:
+			print("missing: ", file, ".png")
+			quit(1)
+			return
+		im.convert(Image.FORMAT_RGBA8)
+		_drop_crumbs(im)
+		var id: String = PICTURES[file]
+		var solid := _solid_rect(im)
+		_save(im, solid, PICTURE, OUT + "item_%s.png" % id)
+		_save(im, solid, ICON, OUT + "item_%s_icon.png" % id)
+		print(id, " ", solid)
 	quit()
+
+
+## Clears the bits of the picture that are smaller than CRUMB.
+func _drop_crumbs(im: Image) -> void:
+	var w := im.get_width()
+	var h := im.get_height()
+	var seen := PackedByteArray()
+	seen.resize(w * h)
+	for start in w * h:
+		if seen[start] or im.get_pixel(start % w, start / w).a == 0.0:
+			continue
+		seen[start] = 1
+		var bit := PackedInt32Array([start])
+		var n := 0
+		while n < bit.size():
+			var p := Vector2i(bit[n] % w, bit[n] / w)
+			n += 1
+			for d: Vector2i in [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]:
+				var q := p + d
+				if q.x < 0 or q.y < 0 or q.x >= w or q.y >= h or seen[q.y * w + q.x] or im.get_pixelv(q).a == 0.0:
+					continue
+				seen[q.y * w + q.x] = 1
+				bit.append(q.y * w + q.x)
+		if bit.size() < CRUMB:
+			for i in bit:
+				im.set_pixel(i % w, i / w, Color(0, 0, 0, 0))
 
 
 ## The box round the picture itself, its glow left out.
