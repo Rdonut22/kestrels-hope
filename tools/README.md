@@ -95,6 +95,9 @@ Each prints `PASS ...` / `FAIL ...` lines and ends with `FAILS: n`.
 - `daynight_playtest.gd`: the day-night cycle, fireflies and butterflies,
   sleeping to morning, the ship computer clock.
 - `footstep_playtest.gd`: footstep sounds on the ship floor and on grass.
+- `reroute_check.gd`: the power routing board: gears in mesh, mouse and
+  drag, solving it. No window: `godot --headless --path . --script
+  tools/reroute_check.gd`. Not part of `check.sh`.
 - `save_playtest.gd`: a save/load round trip in the ship and at the crash
   site (flag, item, day, player position, time of day), through
   GameState's own API. It deletes the save it made.

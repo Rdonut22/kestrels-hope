@@ -84,6 +84,7 @@ func interact(_player: Node) -> void:
 
 func _jack_in(player: Node3D) -> void:
 	_busy = true
+	_ready_puzzle()
 	var meki := _meki()
 	var arm: Node3D = meki.jack_arm()
 	var n: Vector3 = _socket.face_normal()
@@ -137,11 +138,17 @@ func _jack_in(player: Node3D) -> void:
 
 
 func _open_puzzle() -> void:
+	_ready_puzzle()
+	_puzzle.open()
+
+
+## The routing board, built while Meki jacks in so it opens at once.
+func _ready_puzzle() -> void:
 	if not _puzzle:
 		_puzzle = (load("res://ui/reroute_puzzle.gd") as GDScript).new()
 		hud().add_overlay(_puzzle)
 		_puzzle.solved.connect(_on_solved)
-	_puzzle.open()
+	_puzzle.prepare()
 
 
 func _on_solved() -> void:

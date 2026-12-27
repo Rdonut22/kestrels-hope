@@ -1,29 +1,38 @@
 extends Control
 
-## Power reroute puzzle on the engineering computer: a phosphor-green
-## schematic of conduit tiles. Rotate tiles (click, or arrows + E) so power
-## from backup cell B reaches all three outputs, around the cracked main
-## cell. Emits solved once every output is lit.
+## Power reroute puzzle in engineering, played close up on the ship's
+## routing board (interactables/routing/routing_board.gd): lengths of real
+## cable on toothed gears. Turn the sections so power from backup cell B
+## reaches all three outputs, around the cracked main cell. A section only
+## carries power while it's seated, its shoes against the terminals; live
+## ones arc as they make and break. Emits solved once every output is lit.
+##
+##   mouse        click a section to turn it a quarter (right click: back),
+##                or drag it round by hand; it settles in the nearest notch
+##   keyboard     arrows or WASD choose, E turns, G turns back, Esc leaves
+##   controller   stick or d-pad choose, south or west turns, right bumper
+##                turns back, east leaves
+##
+## The board has its own small 3D world in a SubViewport, so nothing in the
+## room has to move for it; the room isn't drawn while it's up.
 
 signal solved
 signal closed
 
-const COLS := 6
-const ROWS := 4
-const N := 1
-const E := 2
-const S := 4
-const W := 8
-const GREEN := Color(0.45, 1.0, 0.55)
-const DIM := Color(0.2, 0.45, 0.25)
-const AMBER := Color(1.0, 0.7, 0.25)
-const RED := Color(1.0, 0.3, 0.25)
+const COLS := RoutingBoard.COLS
+const ROWS := RoutingBoard.ROWS
+const N := RoutingBoard.N
+const E := RoutingBoard.E
+const S := RoutingBoard.S
+const W := RoutingBoard.W
+const NONE := Vector2i(-1, -1)
+const STEPS := [[N, Vector2i(0, -1), S], [E, Vector2i(1, 0), W], [S, Vector2i(0, 1), N], [W, Vector2i(-1, 0), E]]
 
 ## Where cell B feeds in (row, from the left edge) and the outputs (row,
 ## off the right edge).
 const SOURCE_ROW := 1
 const OUTPUTS := [[0, "LIGHTS + LIFE SUPPORT"], [2, "GALLEY + LOUNGE"], [3, "COCKPIT SYSTEMS"]]
-## The solved layout, row by row (bit masks); -1 marks dead tiles over the
+## The solved layout, row by row (bit masks); -1 marks dead cells over the
 ## cracked main cell.
 const SOLUTION := [
 	[E | W, S | E, W | E, W | E, W | E, W | E],
@@ -32,205 +41,525 @@ const SOLUTION := [
 	[E | S, N | W, N | S, N | E, W | E, W | E],
 ]
 
-var _tiles := []  # current masks, [row][col]
+## Quarter turns a second under the key, and how much quicker the spring
+## snaps the roller into its notch over the last of the turn.
+const TURN_SPEED := 2.3
+const SNAP_SPEED := 7.0
+const SNAP_FROM := 0.16
+## Turned within this much of a notch, a section is seated (quarter turns).
+const SEATED := 0.012
+const DRAG_START := 7.0
+const CLICK := "res://audio/sfx/click.ogg"
+const THUNK := "res://audio/sfx/thunk.ogg"
+const SPARK := "res://audio/sfx/spark.ogg"
+const POWER_ON := "res://audio/sfx/power_on.ogg"
+const FOV := 34.0
+
+var _goal := {}      # section -> quarter turns clockwise it's heading for
+var _turn := {}      # section -> where it is (any fraction)
+var _seated := {}    # section -> carrying (in a notch)
 var _powered := {}
+var _live := {}      # contact -> its place on the board, while live
+var _lit := [false, false, false]
 var _cursor := Vector2i(0, SOURCE_ROW)
 var _done := false
-var _cell := 72.0
-var _origin := Vector2.ZERO
-var _sfx: AudioStreamPlayer
-var _font: Font = load("res://ui/fonts/JetBrainsMono-Bold.ttf")
-var _mono: Font = load("res://ui/fonts/JetBrainsMono-Regular.ttf")
+var _nav_armed := true
+var _press := NONE   # the section held by the mouse
+var _press_at := Vector2.ZERO
+var _dragging := false
+var _drag_angle := 0.0
+
+var _view: SubViewport
+var _board: RoutingBoard
+var _task := -1      # building the board, in the background
+var _cam: Camera3D
+var _lean := Vector3.ZERO
+var _lamp: SpotLight3D
+var _hint: Label
+var _flash: OmniLight3D
+var _click_wait := 0.0
 
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	mouse_filter = MOUSE_FILTER_STOP
-	_sfx = AudioStreamPlayer.new()
-	_sfx.volume_db = -6.0
-	add_child(_sfx)
 	hide()
 
 
+## Starts building the board in the background, so opening it later doesn't
+## stall (open() waits for it if it has to).
+func prepare() -> void:
+	if _board:
+		return
+	_build_view()
+	_task = WorkerThreadPool.add_task(_board.build.bind(SOLUTION, SOURCE_ROW, OUTPUTS), true, "Routing board")
+
+
+## Puts the finished board in its view and draws it once out of sight.
+func _take_board() -> void:
+	if _task < 0:
+		return
+	WorkerThreadPool.wait_for_task_completion(_task)
+	_task = -1
+	_view.add_child(_board)
+	_scramble()
+	_flow()
+	_view.render_target_update_mode = SubViewport.UPDATE_ONCE
+
+
 func open() -> void:
+	prepare()
+	_take_board()
 	_done = false
-	if _tiles.is_empty():
-		_scramble()
+	_press = NONE
+	_dragging = false
 	_flow()
 	show()
+	_view.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	get_viewport().disable_3d = true
+	_board.key.position = _board.key_seat(_cursor)
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 
 
 func close() -> void:
-	hide()
-	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	_put_away()
 	closed.emit()
 
 
-# Turn every live tile away from its solved position (fixed seed, so the
+func _put_away() -> void:
+	hide()
+	_press = NONE
+	_dragging = false
+	_view.render_target_update_mode = SubViewport.UPDATE_DISABLED
+	get_viewport().disable_3d = false
+	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+
+
+func _exit_tree() -> void:
+	if _task >= 0:   # left before it was finished: it has no parent yet
+		WorkerThreadPool.wait_for_task_completion(_task)
+		_task = -1
+		_board.free()
+	if visible:
+		get_viewport().disable_3d = false
+
+
+# ------------------------------------------------------------- the view ---
+
+func _build_view() -> void:
+	var box := SubViewportContainer.new()
+	box.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	box.stretch = true
+	box.mouse_filter = MOUSE_FILTER_IGNORE
+	add_child(box)
+	_view = SubViewport.new()
+	_view.own_world_3d = true
+	_view.msaa_3d = Viewport.MSAA_4X
+	_view.handle_input_locally = false
+	_view.size = Vector2i(1280, 720)
+	box.add_child(_view)
+	var env := Environment.new()
+	env.background_mode = Environment.BG_COLOR
+	env.background_color = Color(0.008, 0.008, 0.009)
+	# A dim room for the metal to reflect.
+	var room := ProceduralSkyMaterial.new()
+	room.sky_top_color = Color(0.30, 0.31, 0.33)
+	room.sky_horizon_color = Color(0.13, 0.12, 0.11)
+	room.ground_horizon_color = Color(0.09, 0.08, 0.07)
+	room.ground_bottom_color = Color(0.03, 0.03, 0.03)
+	var sky := Sky.new()
+	sky.sky_material = room
+	env.sky = sky
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
+	env.ambient_light_energy = 0.55
+	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
+	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+	var we := WorldEnvironment.new()
+	we.environment = env
+	_view.add_child(we)
+	# A work light clipped up at the left, and a little cold from the room.
+	var work := SpotLight3D.new()
+	work.position = Vector3(-0.75, 0.85, 1.35)
+	work.look_at_from_position(work.position, Vector3(0.03, 0, 0))
+	work.light_color = Color(1.0, 0.90, 0.74)
+	work.light_energy = 5.0
+	work.spot_range = 4.0
+	work.spot_angle = 34.0
+	work.spot_attenuation = 0.6
+	work.shadow_enabled = true
+	work.shadow_bias = 0.01
+	work.shadow_normal_bias = 0.4
+	_view.add_child(work)
+	var fill := OmniLight3D.new()
+	fill.position = Vector3(0.9, -0.3, 1.0)
+	fill.light_color = Color(0.62, 0.75, 1.0)
+	fill.light_energy = 0.35
+	fill.omni_range = 3.0
+	_view.add_child(fill)
+	# Gana's torch, on the section in hand.
+	_lamp = SpotLight3D.new()
+	_lamp.light_color = Color(1.0, 0.94, 0.84)
+	_lamp.light_energy = 1.6
+	_lamp.spot_range = 1.2
+	_lamp.spot_angle = 9.0
+	_lamp.spot_angle_attenuation = 0.7
+	_view.add_child(_lamp)
+	_flash = OmniLight3D.new()
+	_flash.light_color = Color(0.72, 0.84, 1.0)
+	_flash.omni_range = 0.5
+	_flash.light_energy = 0.0
+	_flash.visible = false
+	_view.add_child(_flash)
+	_board = (load("res://interactables/routing/routing_board.tscn") as PackedScene).instantiate()
+	_cam = Camera3D.new()
+	_cam.fov = FOV
+	_cam.near = 0.05
+	_cam.far = 10.0
+	_view.add_child(_cam)
+	_cam.make_current()
+	_hint = Label.new()
+	_hint.set_anchors_and_offsets_preset(PRESET_BOTTOM_WIDE)
+	_hint.offset_top = -54
+	_hint.offset_bottom = -22
+	_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_hint.mouse_filter = MOUSE_FILTER_IGNORE
+	_hint.add_theme_font_override("font", preload("res://ui/fonts/JetBrainsMono-Regular.ttf"))
+	_hint.add_theme_font_size_override("font_size", 16)
+	_hint.add_theme_color_override("font_color", Color(0.95, 0.92, 0.85, 0.92))
+	_hint.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.85))
+	_hint.add_theme_constant_override("shadow_offset_y", 2)
+	add_child(_hint)
+	_place_camera(1.0)
+
+
+## Square on and a little below, far enough back for the whole board, and
+## leaning a touch towards the section in hand.
+func _place_camera(weight: float) -> void:
+	_lean = _lean.lerp(_board.cell_centre(_cursor) * 0.10, weight)
+	var aspect := maxf(size.x, 1.0) / maxf(size.y, 1.0)
+	var t := tan(deg_to_rad(FOV) * 0.5)
+	var back := maxf(0.40 / t, 0.67 / (t * aspect)) + 0.06
+	var middle := Vector3(0.025, -0.012, 0.0)
+	_cam.position = middle + Vector3(_lean.x, _lean.y - back * 0.16, back)
+	_cam.look_at(middle + _lean * 0.5)
+	var at := _board.cell_centre(_cursor)
+	_lamp.position = _lamp.position.lerp(at + Vector3(0.10, -0.16, 0.75), weight)
+	_lamp.look_at(_lamp.position + (at - (at + Vector3(0.10, -0.16, 0.75))))
+
+
+## Where a point on the screen falls on the board (at the cables' height).
+func _on_board(at: Vector2) -> Vector2:
+	var from := _cam.project_ray_origin(at)
+	var dir := _cam.project_ray_normal(at)
+	var hit := from + dir * ((RoutingBoard.WIRE_Z - from.z) / minf(dir.z, -0.001))
+	return Vector2(hit.x, hit.y)
+
+
+# ----------------------------------------------------------- the puzzle ---
+
+# Turn every section away from its solved position (fixed seed, so the
 # puzzle is the same every time).
 func _scramble() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 4023
 	for r in ROWS:
-		var row := []
 		for c in COLS:
 			var m: int = SOLUTION[r][c]
-			if m > 0:
-				for k in rng.randi_range(1, 3):
-					m = _rot(m)
-			row.append(m)
-		_tiles.append(row)
+			if m <= 0:
+				continue
+			var p := Vector2i(c, r)
+			_goal[p] = RoutingBoard.turns_to(RoutingBoard.type_of(m), m) + rng.randi_range(1, 3)
+			_turn[p] = float(_goal[p])
+			_seated[p] = true
+			_board.set_turn(p, _turn[p])
 
 
-static func _rot(m: int) -> int:
-	return ((m << 1) | (m >> 3)) & 15
+## Which sides a section connects right now: none while it's off its notch.
+func _mask(p: Vector2i) -> int:
+	if not _seated.get(p, false):
+		return 0
+	return RoutingBoard.turned(RoutingBoard.type_of(SOLUTION[p.y][p.x]), roundi(_turn[p]))
 
 
-func _flow() -> void:
+## Works out what's live, lights the lamps, and arcs at any contact beside
+## `moved` that just made or broke.
+func _flow(moved := NONE) -> void:
 	_powered.clear()
+	var live := {}
 	var start := Vector2i(0, SOURCE_ROW)
-	if _tiles[SOURCE_ROW][0] > 0 and _tiles[SOURCE_ROW][0] & W:
-		var todo := [start]
+	if _mask(start) & W:
+		live["feed"] = _board.contact_point(start, W)
 		_powered[start] = true
+		var todo: Array[Vector2i] = [start]
 		while not todo.is_empty():
 			var p: Vector2i = todo.pop_back()
-			var m: int = _tiles[p.y][p.x]
-			for d in [[N, Vector2i(0, -1), S], [E, Vector2i(1, 0), W], [S, Vector2i(0, 1), N], [W, Vector2i(-1, 0), E]]:
-				if not (m & d[0]):
-					continue
+			for d: Array in STEPS:
 				var q: Vector2i = p + d[1]
-				if q.x < 0 or q.y < 0 or q.x >= COLS or q.y >= ROWS or _powered.has(q):
+				if not (_mask(p) & d[0]) or not (_mask(q) & d[2]):
 					continue
-				var mq: int = _tiles[q.y][q.x]
-				if mq > 0 and mq & d[2]:
+				live[[mini(p.x, q.x), mini(p.y, q.y), d[0] & (E | W) != 0]] = _board.contact_point(p, d[0])
+				if not _powered.has(q):
 					_powered[q] = true
 					todo.append(q)
-	queue_redraw()
-
-
-func _output_lit(row: int) -> bool:
-	var p := Vector2i(COLS - 1, row)
-	return _powered.has(p) and _tiles[row][COLS - 1] & E
+	for i in OUTPUTS.size():
+		var p := Vector2i(COLS - 1, OUTPUTS[i][0])
+		_lit[i] = _powered.has(p) and _mask(p) & E != 0
+		if _lit[i]:
+			live["out%d" % i] = _board.contact_point(p, E)
+		_board.set_output(i, _lit[i])
+	for p: Vector2i in _turn:
+		_board.set_lamp(p, _powered.has(p))
+	if moved != NONE:
+		for k: Variant in live:
+			if not _live.has(k):
+				_arc(live[k], moved)
+		for k: Variant in _live:
+			if not live.has(k):
+				_arc(_live[k], moved)
+	_live = live
 
 
 func _all_lit() -> bool:
-	for o in OUTPUTS:
-		if not _output_lit(o[0]):
-			return false
-	return true
+	return not _lit.has(false)
 
 
-func _turn(p: Vector2i) -> void:
-	if _done or _tiles[p.y][p.x] <= 0:
+## Sends a section on by `quarters` (clockwise; -1 back).
+func _nudge(p: Vector2i, quarters: int) -> void:
+	if _done or not _goal.has(p):
 		return
-	_tiles[p.y][p.x] = _rot(_tiles[p.y][p.x])
-	_sfx.stream = load("res://audio/sfx/click.ogg")
-	_sfx.pitch_scale = randf_range(0.9, 1.1)
-	_sfx.play()
-	_flow()
-	if _all_lit():
-		_finish()
+	# A few turns can be lined up, no more.
+	if absf(_goal[p] + quarters - _turn[p]) > 3.0:
+		return
+	_goal[p] += quarters
+
+
+## Moves every section that's under way: driven round by the key at a steady
+## pace, then snapped home by the detent.
+func _drive(delta: float) -> void:
+	for p: Vector2i in _goal:
+		if _dragging and p == _press:
+			continue
+		var to := float(_goal[p])
+		var from: float = _turn[p]
+		if from == to:
+			continue
+		var speed := TURN_SPEED if absf(to - from) > SNAP_FROM else SNAP_SPEED
+		_move(p, move_toward(from, to, speed * delta))
+		if _turn[p] == to:
+			_play(THUNK, -13.0, randf_range(1.5, 1.7))
+			_rumble(0.25, 0.1, 0.06)
+
+
+## Puts a section at `turn`: teeth ticking past, contact broken as it leaves
+## a notch and made as it lands in one.
+func _move(p: Vector2i, turn: float) -> void:
+	var teeth := RoutingBoard.GEAR_TEETH / 4.0
+	if floori(turn * teeth) != floori(_turn[p] * teeth) and _click_wait <= 0.0:
+		_play(CLICK, -21.0, randf_range(1.7, 2.1))
+		_click_wait = 0.03
+	_turn[p] = turn
+	_board.set_turn(p, turn)
+	var seated := absf(turn - roundf(turn)) < SEATED
+	if seated != _seated[p]:
+		_seated[p] = seated
+		_flow(p)
+		if _all_lit() and not _done:
+			_finish()
 
 
 func _finish() -> void:
 	_done = true
-	_sfx.stream = load("res://audio/sfx/power_on.ogg")
-	_sfx.pitch_scale = 1.0
-	_sfx.play()
-	queue_redraw()
+	_press = NONE
+	_dragging = false
+	_play(POWER_ON, -6.0, 1.0)
 	await get_tree().create_timer(1.8).timeout
-	hide()
-	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	_put_away()
 	solved.emit()
 
 
-func _gui_input(event: InputEvent) -> void:
-	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
-		var p := Vector2i(((event.position - _origin) / _cell).floor())
-		if p.x >= 0 and p.y >= 0 and p.x < COLS and p.y < ROWS:
+# --------------------------------------------------------------- effects ---
+
+## An arc at a contact, if it's one of the moved section's own.
+func _arc(at: Vector3, moved: Vector2i) -> void:
+	var c := _board.cell_centre(moved)
+	if Vector2(at.x - c.x, at.y - c.y).length() > RoutingBoard.CELL * 0.62 or not visible:
+		return
+	var sparks := CPUParticles3D.new()
+	sparks.one_shot = true
+	sparks.amount = 14
+	sparks.lifetime = 0.35
+	sparks.explosiveness = 0.95
+	sparks.direction = Vector3(0, 0.2, 1)
+	sparks.spread = 75.0
+	sparks.initial_velocity_min = 0.15
+	sparks.initial_velocity_max = 0.7
+	sparks.gravity = Vector3(0, -2.5, 0)
+	sparks.scale_amount_min = 0.4
+	sparks.scale_amount_max = 1.0
+	var dot := QuadMesh.new()
+	dot.size = Vector2(0.0022, 0.0022)
+	var hot := StandardMaterial3D.new()
+	hot.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	hot.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+	hot.albedo_color = Color(1.0, 0.86, 0.6)
+	dot.material = hot
+	sparks.mesh = dot
+	_view.add_child(sparks)
+	sparks.position = at
+	sparks.emitting = true
+	get_tree().create_timer(1.0).timeout.connect(sparks.queue_free)
+	_flash.position = at + Vector3(0, 0, 0.03)
+	_flash.light_energy = 1.2
+	_flash.visible = true
+	_play(SPARK, -17.0, randf_range(1.2, 1.5))
+
+
+func _play(path: String, db: float, pitch: float) -> void:
+	var a := AudioStreamPlayer.new()
+	a.stream = load(path)
+	a.bus = AudioHub.BUS_SFX
+	a.volume_db = db
+	a.pitch_scale = pitch
+	add_child(a)
+	a.finished.connect(a.queue_free)
+	a.play()
+
+
+func _rumble(weak: float, strong: float, seconds: float) -> void:
+	if not Gamepad.using_pad:
+		return
+	for d in Input.get_connected_joypads():
+		Input.start_joy_vibration(d, weak, strong, seconds)
+
+
+# ---------------------------------------------------------------- hands ---
+
+## The next section that way from the cursor, stepping over dead cells.
+func _step(d: Vector2i) -> void:
+	var p := _cursor + d
+	while p.x >= 0 and p.y >= 0 and p.x < COLS and p.y < ROWS:
+		if _goal.has(p):
 			_cursor = p
-			_turn(p)
+			return
+		p += d
+
+
+func _gui_input(event: InputEvent) -> void:
+	if _done or _board == null:
+		return
+	if event is InputEventMouseButton:
+		var b := event as InputEventMouseButton
+		var p := _board.section_at(_on_board(b.position))
+		if b.button_index == MOUSE_BUTTON_LEFT:
+			if b.pressed and p != NONE:
+				_cursor = p
+				_press = p
+				_press_at = b.position
+				_dragging = false
+			elif not b.pressed and _press != NONE:
+				if _dragging:
+					_goal[_press] = roundi(_turn[_press])
+				else:
+					_nudge(_press, 1)
+				_press = NONE
+				_dragging = false
+		elif b.button_index == MOUSE_BUTTON_RIGHT and b.pressed and p != NONE and _press == NONE:
+			_cursor = p
+			_nudge(p, -1)
 		accept_event()
+	elif event is InputEventMouseMotion:
+		var m := event as InputEventMouseMotion
+		if _press == NONE:
+			var p := _board.section_at(_on_board(m.position))
+			if p != NONE and not Gamepad.using_pad:
+				_cursor = p
+		else:
+			_drag(m.position)
+		accept_event()
+
+
+## Turning the section held by hand: it follows the mouse round its middle.
+func _drag(at: Vector2) -> void:
+	var c := _board.cell_centre(_press)
+	var arm := _on_board(at) - Vector2(c.x, c.y)
+	if not _dragging:
+		if at.distance_to(_press_at) < DRAG_START:
+			return
+		_dragging = true
+		_drag_angle = (_on_board(_press_at) - Vector2(c.x, c.y)).angle()
+	if arm.length() < 0.008:
+		return   # too near the middle to tell which way it's going
+	var by := wrapf(arm.angle() - _drag_angle, -PI, PI)
+	_drag_angle = arm.angle()
+	_move(_press, _turn[_press] - by / (PI / 2))
 
 
 func _input(event: InputEvent) -> void:
 	if not visible:
+		return
+	# The mouse is _gui_input's; the stick is read in _process.
+	if event is InputEventMouse or event is InputEventJoypadMotion:
 		return
 	var handled := true
 	if event.is_action_pressed("ui_cancel"):
 		if not _done:
 			close()
 	elif event.is_action_pressed("ui_left") or event.is_action_pressed("move_left"):
-		_cursor.x = maxi(0, _cursor.x - 1)
+		_step(Vector2i.LEFT)
 	elif event.is_action_pressed("ui_right") or event.is_action_pressed("move_right"):
-		_cursor.x = mini(COLS - 1, _cursor.x + 1)
+		_step(Vector2i.RIGHT)
 	elif event.is_action_pressed("ui_up") or event.is_action_pressed("move_forward"):
-		_cursor.y = maxi(0, _cursor.y - 1)
+		_step(Vector2i.UP)
 	elif event.is_action_pressed("ui_down") or event.is_action_pressed("move_back"):
-		_cursor.y = mini(ROWS - 1, _cursor.y + 1)
+		_step(Vector2i.DOWN)
 	elif event.is_action_pressed("interact") or event.is_action_pressed("ui_accept"):
-		_turn(_cursor)
+		_nudge(_cursor, 1)
+	elif InputMap.has_action("grab") and event.is_action_pressed("grab"):
+		_nudge(_cursor, -1)
 	else:
 		handled = false
 	if handled:
-		queue_redraw()
 		get_viewport().set_input_as_handled()
 
 
-func _process(_delta: float) -> void:
-	if visible:
-		queue_redraw()
+func _process(delta: float) -> void:
+	if _task >= 0 and WorkerThreadPool.is_task_completed(_task):
+		_take_board()
+	if not visible or _board == null:
+		return
+	_click_wait -= delta
+	_drive(delta)
+	_read_stick()
+	_place_camera(1.0 - exp(-delta * 5.0))
+	# The key goes to the section in hand and turns with its pinion.
+	var seat := _board.key_seat(_cursor)
+	var off := Vector2(_board.key.position.x - seat.x, _board.key.position.y - seat.y).length()
+	var xy := _board.key.position.lerp(seat, 1.0 - exp(-delta * 16.0))
+	_board.key.position = Vector3(xy.x, xy.y, clampf(off * 0.8, 0.0, 0.03))
+	_board.key.rotation.z = RoutingBoard.pinion_angle(-float(_turn[_cursor]) * PI / 2)
+	_flash.light_energy = move_toward(_flash.light_energy, 0.0, delta * 12.0)
+	_flash.visible = _flash.light_energy > 0.0
+	_update_hint()
 
 
-func _draw() -> void:
-	var vs := size
-	draw_rect(Rect2(Vector2.ZERO, vs), Color(0.01, 0.03, 0.02, 0.94))
-	_cell = minf(vs.x * 0.09, vs.y * 0.13)
-	var grid := Vector2(COLS, ROWS) * _cell
-	_origin = (vs - grid) / 2.0 + Vector2(-_cell * 0.6, _cell * 0.3)
-	var t := Time.get_ticks_msec() * 0.001
-	# Frame and title.
-	var frame := Rect2(_origin - Vector2(_cell * 2.6, _cell * 1.6), grid + Vector2(_cell * 7.0, _cell * 2.6))
-	draw_rect(frame, DIM, false, 2.0)
-	draw_string(_font, frame.position + Vector2(18, 34), "KESTREL B26 // POWER ROUTING", HORIZONTAL_ALIGNMENT_LEFT, -1, 24, GREEN)
-	draw_string(_mono, frame.position + Vector2(18, 58), "MEKI LINK ACTIVE   -   ROTATE CONDUITS TO FEED ALL OUTPUTS FROM CELL B", HORIZONTAL_ALIGNMENT_LEFT, -1, 15, DIM.lightened(0.3))
-	# Source.
-	var src := _origin + Vector2(0, (SOURCE_ROW + 0.5) * _cell)
-	draw_rect(Rect2(src - Vector2(_cell * 2.1, _cell * 0.35), Vector2(_cell * 1.5, _cell * 0.7)), GREEN, false, 2.0)
-	draw_string(_font, src - Vector2(_cell * 2.0, -6), "CELL B", HORIZONTAL_ALIGNMENT_LEFT, -1, 18, GREEN)
-	draw_line(src - Vector2(_cell * 0.6, 0), src, GREEN, 4.0)
-	# Cracked main cell over the dead tiles.
-	var dead := Rect2(_origin + Vector2(2, 1) * _cell, Vector2(3, 1) * _cell)
-	draw_rect(dead, Color(RED, 0.08 + 0.05 * sin(t * 4.0)))
-	draw_rect(dead, RED, false, 2.0)
-	draw_string(_mono, dead.position + Vector2(10, _cell * 0.58), "CELL A  -  CRACKED  -  NO ROUTE", HORIZONTAL_ALIGNMENT_LEFT, -1, 15, RED)
-	# Tiles.
-	for r in ROWS:
-		for c in COLS:
-			var m: int = _tiles[r][c]
-			if m <= 0:
-				continue
-			var p := Vector2i(c, r)
-			var center := _origin + (Vector2(c, r) + Vector2(0.5, 0.5)) * _cell
-			var lit := _powered.has(p)
-			var col := (GREEN if not _done else GREEN.lightened(0.4 + 0.3 * sin(t * 10.0))) if lit else DIM
-			draw_rect(Rect2(center - Vector2.ONE * _cell * 0.46, Vector2.ONE * _cell * 0.92), Color(col, 0.08), true)
-			for d in [[N, Vector2(0, -1)], [E, Vector2(1, 0)], [S, Vector2(0, 1)], [W, Vector2(-1, 0)]]:
-				if m & d[0]:
-					draw_line(center, center + d[1] * _cell * 0.5, col, 6.0 if lit else 4.0)
-			draw_circle(center, _cell * 0.09, col)
-	# Cursor.
-	draw_rect(Rect2(_origin + Vector2(_cursor) * _cell + Vector2.ONE * 3, Vector2.ONE * (_cell - 6)), AMBER, false, 2.0)
-	# Outputs.
-	for o in OUTPUTS:
-		var row: int = o[0]
-		var p := _origin + Vector2(COLS * _cell, (row + 0.5) * _cell)
-		var on := _output_lit(row)
-		var col := GREEN if on else AMBER
-		draw_line(p, p + Vector2(_cell * 0.5, 0), col, 4.0)
-		draw_circle(p + Vector2(_cell * 0.62, 0), 7.0, col if on else Color(col, 0.4 + 0.4 * sin(t * 5.0)))
-		draw_string(_mono, p + Vector2(_cell * 0.85, 6), ("[OK] " if on else "[--] ") + String(o[1]), HORIZONTAL_ALIGNMENT_LEFT, -1, 16, col)
-	var foot := frame.position + Vector2(18, frame.size.y - 18)
-	var msg := "ROUTE COMPLETE  -  BACKUP CELL ONLINE" if _done else "CLICK / E  ROTATE      ARROWS  MOVE      ESC  STEP AWAY"
-	draw_string(_mono, foot, msg, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, GREEN if _done else DIM.lightened(0.3))
+func _read_stick() -> void:
+	var v := Vector2.ZERO
+	for d in Input.get_connected_joypads():
+		var s := Vector2(Input.get_joy_axis(d, JOY_AXIS_LEFT_X), Input.get_joy_axis(d, JOY_AXIS_LEFT_Y))
+		if s.length() > v.length():
+			v = s
+	if v.length() < 0.35:
+		_nav_armed = true
+	elif v.length() > 0.6 and _nav_armed:
+		_nav_armed = false
+		_step(Vector2i(int(signf(v.x)), 0) if absf(v.x) > absf(v.y) else Vector2i(0, int(signf(v.y))))
+
+
+func _update_hint() -> void:
+	if _done:
+		_hint.text = "Backup cell online"
+	elif Gamepad.using_pad:
+		_hint.text = "%s: turn     ·     %s: turn back     ·     D-pad: select     ·     %s: step away" % [
+			Gamepad.button_name(JOY_BUTTON_A), Gamepad.button_name(JOY_BUTTON_RIGHT_SHOULDER), Gamepad.button_name(JOY_BUTTON_B)]
+	else:
+		_hint.text = "Click or E: turn     ·     Right click or G: turn back     ·     Drag: turn by hand     ·     Esc: step away"
