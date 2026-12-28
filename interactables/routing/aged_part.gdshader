@@ -25,6 +25,8 @@ uniform float vary = 1.0;
 // no fire), and how much of it this material shows.
 uniform vec3 fire = vec3(0.0);
 uniform float burns : hint_range(0.0, 1.0) = 1.0;
+// The fire's place is on the part itself, not on the routing board.
+uniform bool own_fire = false;
 
 varying vec3 part_pos;
 varying vec3 part_nrm;
@@ -38,7 +40,7 @@ void vertex() {
 	// Soot lies on a turning part evenly, or it would slide over it.
 	vec2 origin = MODEL_MATRIX[3].xy;
 	// (And less of it: they've been wiped and turned since.)
-	burn_pos = length(origin) < 0.0001 ? VERTEX.xy : fire.xy + (origin - fire.xy) * 1.35;
+	burn_pos = own_fire || length(origin) < 0.0001 ? VERTEX.xy : fire.xy + (origin - fire.xy) * 1.35;
 }
 
 // <shared: tools outside the engine read this part as plain GLSL>

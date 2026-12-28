@@ -8,7 +8,7 @@ extends Node
 ##
 ## - Meki: dark on the cockpit floor ("meki_down") -> carried to the
 ##   engineering workbench ("meki_on_bench") -> repaired there
-##   (interactables/workbench.gd, Meki.boot) -> awake ("meki_repaired").
+##   (interactables/meki_repair, Meki.wake_up) -> awake ("meki_repaired").
 ## - Until he's repaired the ship runs on red backup lighting: the normal
 ##   lights go out, the emergency lights pulse, wires hang sparking and
 ##   fluids leak.
@@ -19,7 +19,8 @@ extends Node
 ## Positions are in the ship's frame (ShipInterior: forward -Z, floor y 0).
 
 const MEKI_FLOOR := Vector3(3.75, 0.16, -10.95)
-const MEKI_BENCH := Vector3(-5.95, 1.1, 1.1)
+## On the repair bench's work mat, resting on his side (workbench.gd MAT).
+const MEKI_BENCH := Vector3(-5.454, 1.125, 1.023)
 ## Hanging wires: [top, length]. The end sparks now and then.
 const WIRES := [[Vector3(4.55, 2.62, -9.2), 1.05], [Vector3(0.45, 2.78, -2.6), 0.9], [Vector3(-3.7, 2.7, 0.2), 0.8]]
 ## Leaks: [puddle centre, radius, colour]. A drip falls into each.

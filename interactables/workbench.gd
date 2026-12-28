@@ -1,46 +1,39 @@
 extends Interactable
 
-## Engineering workbench. While Meki lies dead on it, E opens the repair
-## screen: the camera drops to a view over the bench, the inventory comes
-## up on the right, and Gana's muttering hints at what each step needs.
-## Leaving keeps your progress.
+## Engineering workbench. While Meki lies dead on it, using it starts his
+## repair (interactables/meki_repair): Gana scans him, opens him up and
+## changes the blown fuse by hand. The scanner that does it hangs over the
+## bench all the time. Leaving keeps your progress.
 
-## Meki's repair: each step needs one item; wrong ones get a line back.
-const MEKI_REPAIR := {
-	"title": "MEKI  //  REPAIR",
-	"intro": "Meki's dead. I can smell the burnt control module from here, right by his core. I'll need another one to replace it... then the shell has to be sealed back up.",
-	"empty": "Got nothing to work with. That parts barrel by the bench might have something useful.",
-	"steps": [
-		{"label": "Replace the burnt module", "need": "module", "consume": true, "fx": "click",
-			"done": "Contacts line up... *click*. Module's seated. Now to close him up.",
-			"hints": ["The slot's flat, with a screw hole in each corner.", "Square slot, control module. Come on, Gana."],
-			"wrong": {
-				"fuse": "A fuse? Close, but it's his module that burnt out.",
-				"coil": "Copper coil. Nice, but that's not what blew.",
-				"tape": "Taping over a dead module won't make it any less dead.",
-				"ratchet": "Nothing to tighten. The module's burnt; it needs replacing.",
-				"welder": "Seal him up with a dead module inside? Replace it first."}},
-		{"label": "Seal the shell", "need": "welder", "fx": "weld",
-			"done": "Steady... steady... *hiss*. Clean bead. That'll hold.",
-			"hints": ["He'll be flying around. This needs a real seal, something hot.", "Weld it. The torch is what I need."],
-			"wrong": {
-				"ratchet": "It's not loose, it's open. Needs a proper seal.",
-				"tape": "Tape won't hold once he's flying around.",
-				"module": "He's got his module. Now close him up.",
-				"fuse": "Not the time for spare parts. Seal it.",
-				"coil": "Not the time for spare parts. Seal it."}},
-	],
-	"finish": "That's everything. Come on, buddy...",
-}
+const REPAIR := "res://interactables/meki_repair/meki_repair.tscn"
+## Where Meki sits, on the bench model's work mat (the model's own units,
+## x along the bench, z towards Gana), and where the scanner hangs over it.
+const MAT := Vector3(0.05, -0.0912, -0.012)
+const SCANNER_UP := 0.545
 
 ## Shown once Meki is fixed (or on the crashed ship).
 @export var message := "Tools, scraps and a half-built nav sensor. Meki's old cradle."
 
-var _step := 0
-var _misses := 0
-var _screen: Control
-var _cam: Camera3D
-var _prev_cam: Camera3D
+var repair: MekiRepair
+
+
+func _ready() -> void:
+	_build.call_deferred()
+
+
+## The repair's frame on the bench, and the scanner over it.
+func _build() -> void:
+	var ship := get_parent().get_parent() if get_parent() else null
+	var model: Node3D = ship.get_node_or_null("RepairBench/Model") as Node3D if ship else null
+	if model == null:
+		return
+	repair = (load(REPAIR) as PackedScene).instantiate() as MekiRepair
+	add_child(repair)
+	repair.global_transform = Transform3D(model.global_basis.orthonormalized(), model.to_global(MAT))
+	var s := BenchScanner.new()
+	repair.add_child(s)
+	s.position = Vector3(0, SCANNER_UP, -0.02)
+	repair.scanner = s
 
 
 func _meki() -> Node:
@@ -49,11 +42,37 @@ func _meki() -> Node:
 
 func _repairing() -> bool:
 	var meki := _meki()
-	return meki != null and not Game.state().meki_online and meki.get("dead")
+	if meki == null or Game.state().meki_online or not meki.get("dead"):
+		return false
+	# On the bench, not lying where the crash threw him.
+	return not Game.state().has_flag("meki_down") or Game.state().has_flag("meki_on_bench")
 
 
 func get_prompt() -> String:
-	return "Repair Meki" if _repairing() else "Workbench"
+	if not _repairing():
+		return "Workbench"
+	return "Repair Meki" if Game.state().has_flag("meki_scanned") else "Scan"
+
+
+## Meki himself lights up while he's waiting on the bench.
+func _targets() -> Array[Node]:
+	if _repairing():
+		var out: Array[Node] = [_meki().call("body")]
+		return out
+	return super()
+
+
+func set_highlighted(on: bool, usable := true) -> void:
+	key_word = get_prompt() if _repairing() else ""
+	if on and _outlined != _repairing():
+		_outlined = _repairing()
+		for o in _outlines:
+			if is_instance_valid(o):
+				o.queue_free()
+		_outlines.clear()
+	super(on, usable)
+
+var _outlined := false
 
 
 func interact(_player: Node) -> void:
@@ -61,63 +80,12 @@ func interact(_player: Node) -> void:
 	if Game.state().opening_locked():
 		hud().show_message("Can't start repairs yet", 1.8)
 		return
-	if not _repairing():
+	if not _repairing() or repair == null:
 		hud().show_message(message)
 		return
-	_open()
-
-
-func _open() -> void:
-	if not _screen:
-		_screen = (load("res://ui/repair_bench.gd") as GDScript).new()
-		hud().add_overlay(_screen)
-		_screen.tried.connect(_on_tried)
-		_screen.closed.connect(_close_view)
+	if repair.is_open:
+		return
 	hud().message_label.modulate.a = 0.0
 	hud().set_prompt("")
-	_prev_cam = get_viewport().get_camera_3d()
-	if not _cam:
-		_cam = Camera3D.new()
-		_cam.fov = 55
-		get_tree().current_scene.add_child(_cam)
-	# Over the bench, Meki on the left of the screen (inventory on the right).
-	var meki: Node3D = _meki()
-	_cam.global_position = meki.global_position + Vector3(1.05, 0.62, -0.32)
-	_cam.look_at(meki.global_position + Vector3(0, 0.02, -0.3))
-	_cam.make_current()
-	_screen.open(MEKI_REPAIR, _step)
-	var line: String = MEKI_REPAIR.intro if Game.state().items.size() > 0 else MEKI_REPAIR.empty
-	_screen.say(line if _step == 0 else "Where was I... right. " + MEKI_REPAIR.steps[_step].label.to_lower() + ".")
-
-
-func _close_view() -> void:
-	if _prev_cam:
-		_prev_cam.make_current()
-
-
-func _on_tried(id: String) -> void:
-	var step: Dictionary = MEKI_REPAIR.steps[_step]
-	if id != step.need:
-		_misses += 1
-		var line: String = step.wrong.get(id, "That's not it.")
-		if _misses >= 2:
-			line += "  " + step.hints[mini(_misses - 2, step.hints.size() - 1)]
-		_screen.reject(line)
-		return
-	_misses = 0
-	if step.get("consume", false):
-		Game.state().remove_item(id)
-	_screen.accept(_step, step.done)
-	_meki().call("repair_fx", step.fx)
-	_step += 1
-	if _step >= MEKI_REPAIR.steps.size():
-		_finish()
-
-
-func _finish() -> void:
-	await get_tree().create_timer(2.2).timeout
-	_screen.say(MEKI_REPAIR.finish)
-	await get_tree().create_timer(1.4).timeout
-	_screen.close(false)
-	await _meki().boot()
-	_close_view()
+	set_highlighted(false)
+	repair.open(_meki() as Node3D)

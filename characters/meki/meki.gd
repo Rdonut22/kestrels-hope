@@ -3,7 +3,7 @@ extends CharacterBody3D
 ## Meki: the ship's drone, and also the voice of the ship's computer. In
 ## space he's awake from the start (the opening turns him on: wake_quiet).
 ## The crash knocks him out (GameState.meki_online false, flag "meki_down");
-## repaired on the crashed ship's workbench he boots up again (boot) and
+## repaired on the crashed ship's workbench (interactables/meki_repair) he wakes and
 ## floats along after Gana, bobbing and keeping an eye on him. E talks to
 ## him (see meki_talk.gd).
 
@@ -185,17 +185,34 @@ func knock_out() -> void:
 			c.queue_free()
 
 
-## Wakes up after the repair: lights flicker on, he rights himself and
-## rises off the bench, then the ship's power comes back.
-func boot() -> void:
-	_play("res://audio/sfx/boot.ogg")
-	for k in 6:
-		_set_glow(randf_range(0.2, 1.0) if k < 5 else 1.0)
-		await get_tree().create_timer(0.14).timeout
+## His model, for the repair to turn over and open up
+## (interactables/meki_repair).
+func body() -> Node3D:
+	return _model
+
+
+## His running lights and his lens on their own (0..1), while he's started up
+## a piece at a time.
+func set_lights(status: float, lens: float) -> void:
+	for m in _glow_mats:
+		m.emission_energy_multiplier = 2.5 * status
+	for m in _lens_mats:
+		m.emission_energy_multiplier = 3.0 * lens
+
+
+## Up again after the repair: he rights himself and rises off the bench.
+func rise(seconds := 1.5) -> void:
+	var from := _model.quaternion
 	var tw := create_tween().set_parallel()
-	tw.tween_property(_model, "rotation", Vector3.ZERO, 1.0).set_trans(Tween.TRANS_BACK)
-	tw.tween_property(self, "global_position", global_position + Vector3(0, 0.55, 0), 1.2).set_trans(Tween.TRANS_SINE)
+	tw.tween_method(func(t: float) -> void: _model.quaternion = from.slerp(Quaternion.IDENTITY, t), 0.0, 1.0, seconds * 0.8).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_IN_OUT)
+	tw.tween_property(self, "global_position", global_position + Vector3(0, 0.55, 0), seconds).set_trans(Tween.TRANS_SINE)
 	await tw.finished
+
+
+## Awake for good: he floats after Gana and says his first words.
+func wake_up() -> void:
+	if not dead:
+		return
 	_play("res://audio/sfx/beep.ogg")
 	dead = false
 	_add_talk()

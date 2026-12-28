@@ -13,6 +13,9 @@ uniform vec3 grime_col : source_color = vec3(0.12, 0.1, 0.08);
 uniform float rust_amount = 0.45;
 uniform float grime_amount = 0.6;
 uniform float noise_scale = 18.0;
+// A round opening through this part's +Z face, for the hatch he's repaired
+// through (interactables/meki_repair): centre x, y and radius; 0 = none.
+uniform vec3 opening = vec3(0.0);
 
 varying vec3 lpos;
 varying vec3 lnrm;
@@ -48,6 +51,9 @@ void vertex() {
 }
 
 void fragment() {
+	if (opening.z > 0.0 && lpos.z > 0.15 && distance(lpos.xy, opening.xy) < opening.z) {
+		discard;
+	}
 	vec3 base = texture(detail, UV).rgb;
 	float lum = dot(base, vec3(0.3, 0.55, 0.15));
 	// Paint keeps the metal's light/dark detail so panels and scratches show.

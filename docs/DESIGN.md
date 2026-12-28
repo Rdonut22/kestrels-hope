@@ -281,8 +281,21 @@ the ore is cut from the story.
 11. **Waking.** Gana comes to from a concussion in the pilot seat, at dusk.
     The planet feels unforgiving at first. The ship is dark: red backup
     lighting throughout, exposed electrical wiring, leaking fluids.
-12. **Meki** is damaged in the crash. His repair (the existing workbench
-    repair) happens here, after the crash, not in space.
+12. **Meki** is damaged in the crash. His repair happens here, on the
+    workbench, after the crash, not in space. Built (December 2026,
+    `interactables/meki_repair/`), seen through Gana's own eyes:
+    - *Scan.* E at the bench; the overhead scanner passes a sheet of light
+      over him. "Power circuit interrupted. Blown fuse detected."
+    - *Turn him.* Drag to roll him on the bench; he locks onto each portion.
+      The hatch is the hub on his side.
+    - *Open him.* Four nuts, one at a time, with the ratchet; then the panel.
+    - *The fuse.* Out with the burnt one, in with a new one, and the
+      welding torch secures both ends.
+    - *Close him.* Panel, then the four nuts. Only the last one starts him:
+      silence, a hum, status lights, machinery, his lens, awake.
+    - Leaving part way keeps every step, and it's all in the save.
+    - No inventory wheel, checklist, progress bars or "completed" banner:
+      having the tool or part is enough. The control module isn't used.
 13. **Hale's letter.** In the lounge the bookcase has been knocked over, and
     the letter is on the floor:
 
@@ -316,5 +329,5 @@ the seat menu (Panel / Kestrel drive / Stand), the windshield HUD tabs and
 landing gate, the corrupted HALE file and the letter in Meki's box, the
 80-second steered descent (`ship/descent.gd`, replaced by a short lever push
 and the wide cinematic), waking in the quarters (`world/wake_up.gd`, now the
-pilot seat), and the Meki repair in space (moves to the crash site; the
-data-driven repair screen in `interactables/workbench.gd` is reused).
+pilot seat), and the Meki repair in space (now at the crash site, step 12; the old
+repair screen, `ui/repair_bench.gd`, is no longer used by anything).

@@ -48,7 +48,7 @@ moons, bioluminescence, odd creatures).
 
 **Systems**
 - Third-person player with interactables: seats, doors, terminals, a book reader,
-  cooking in the galley, a repair bench.
+  cooking in the galley, and Meki's first-person repair on the workbench.
 - HUD: compass, minimap, vitals, objective, and a wrist terminal.
 - Save and load. There's an autosave, plus named saves on a vertical slot screen
   (`ui/save_menu/`), with `SavePlaces` naming each save's location.

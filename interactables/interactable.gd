@@ -20,6 +20,8 @@ var _outline_tween: Tween
 ## The small [E] key that floats above the object while it's targeted.
 var _key: Node3D
 static var _key_tex: Texture2D
+## A word beside the key saying what it does ("Scan"); "" for the key alone.
+var key_word := ""
 
 
 func _enter_tree() -> void:
@@ -133,6 +135,16 @@ func _show_key(on: bool) -> void:
 		e.no_depth_test = true
 		e.render_priority = 11
 		_key.add_child(e)
+		var w := e.duplicate() as Label3D
+		w.name = "Word"
+		w.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+		w.offset = Vector2(34, 0)
+		w.font_size = 28
+		w.modulate = Color(0.97, 0.94, 0.86)
+		w.outline_size = 10
+		w.outline_modulate = Color(0.05, 0.035, 0.02, 0.85)
+		_key.add_child(w)
+	(_key.get_node("Word") as Label3D).text = key_word
 	# The E key, or the use button of the controller in hand (ui/gamepad.gd).
 	(_key.get_node("Key") as Label3D).text = Gamepad.label("interact", "E")
 	_key.global_position = _key_spot()
